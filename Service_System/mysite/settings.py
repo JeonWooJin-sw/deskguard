@@ -37,6 +37,10 @@ ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2', '.pythonanywhere.com']
 # pythonanywhere(https)에서 admin 로그인 시 csrf 에러 나서 추가
 CSRF_TRUSTED_ORIGINS = ['https://*.pythonanywhere.com']
 
+# PythonAnywhere 는 https 를 앞단에서 처리하고 http 로 넘겨줌 -> 이 헤더로 https 였는지 알려 줌
+# (없으면 API 가 주는 사진·다음 페이지 주소가 http:// 로 나가서 토큰이 암호화 없이 전송될 수 있음)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
 
 # Application definition
 

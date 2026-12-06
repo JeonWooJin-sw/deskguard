@@ -376,3 +376,14 @@ class EventImageTests(ApiBase):
         event = self.event()
         self.client.login(username='woojin0399', password=PASSWORD)
         self.assertEqual(self.client.get('/media/' + event.image.name).status_code, status.HTTP_404_NOT_FOUND)
+
+
+class HttpsBehindProxyTests(ApiBase):
+
+    def test_urls_are_https_behind_pythonanywhere_proxy(self):
+        # PythonAnywhere 처럼 앞단 프록시가 https 를 처리하면 사진 주소도 https 로 (토큰 보호)
+        event = self.event()
+        self.login(self.owner)
+        response = self.client.get(f'{EVENTS}{event.pk}/', HTTP_HOST='woojin123123.pythonanywhere.com',
+                                   HTTP_X_FORWARDED_PROTO='https')
+        self.assertTrue(response.data['image_url'].startswith('https://woojin123123.pythonanywhere.com/'))

@@ -1,153 +1,77 @@
-# PhotoBlogServer - Django 포토블로그 서버
+# DeskGuard 서버 (Service_System)
 
-실습과제03에서 만든 web_blog(수업 예제 kiokahn/web_blog 기반)를 가져와서
-안드로이드 앱(PhotoViewer)과 연동할 수 있게 고친 서버.
+공통평가 02 의 PhotoBlogServer(Django 6.1.1 / DRF 3.18.1)에 `guard` 앱을 더해서 만들었다.
+02 블로그(`blog` 앱)는 `/blog/` 아래로 옮기고, 블로그도 로그인한 사람만 볼 수 있게 바꿨다.
 
 - 배포 주소 : https://woojin123123.pythonanywhere.com
-- Django 6.1.1 / DRF 3.18.1 / Python 3.13
+- Python 3.13
 
 ## 실행
 
 ```bash
-cd PhotoBlogServer
-python3 -m venv venv
-source venv/bin/activate
+python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver
+python manage.py deskguard_accounts --owner woojin0399 --viewer viewer0399 --device desk-0399
+python manage.py runserver 0.0.0.0:8000
 ```
 
-- 웹 : http://127.0.0.1:8000 (오른쪽 위 로그인 → + 버튼으로 사진 글쓰기)
-- API : http://127.0.0.1:8000/api_root/Post/ (오른쪽 위 Log in 하면 아래 HTML form으로 POST 가능)
-- 감지 기록 : http://127.0.0.1:8000/archive/ (공통평가 02 편의 기능, 날짜별·물체별 모아보기)
-- 안드로이드 에뮬레이터에서는 `http://10.0.2.2:8000` 으로 접속
+`deskguard_accounts` : 주인 계정, 조회용 계정, 책상 카메라를 만들고 조회용 계정에 공유한다.
+비밀번호는 화면에서 입력하거나 `DESKGUARD_OWNER_PASSWORD`, `DESKGUARD_VIEWER_PASSWORD` 환경변수로 넣는다.
 
-## API
+## API (토큰 발급 외에는 모두 토큰 필요)
 
-| 메서드 | 주소 | 설명 | 인증 |
+헤더 : `Authorization: Token <토큰>` (강의 코드처럼 `JWT <토큰>` 도 됨)
+
+| 메서드 | 주소 | 설명 | 누가 |
 |---|---|---|---|
-| POST | `/api-token-auth/` | username, password → token 발급 | X |
-| GET | `/api_root/Post/` | 게시물 목록 (최신순) | X |
-| GET | `/api_root/Post/<id>/` | 게시물 하나 | X |
-| POST | `/api_root/Post/` | 글쓰기 (multipart: title, text, image, published_date) | O |
-| PUT/PATCH/DELETE | `/api_root/Post/<id>/` | 수정/삭제 (작성자만) | O |
-| GET | `/api_root/Post/?date=YYYY-MM-DD&title=물체` | 날짜·물체로 거른 목록 (공통평가 02) | X |
-| GET | `/api_root/archive/` | 날짜별 감지 수와 물체별 개수 (공통평가 02) | X |
+| POST | `/api-token-auth/` | username, password → token | 누구나 |
+| POST | `/api_root/devices/heartbeat/` | 엣지 살아 있음 알림 {name, session, fps} → 응답으로 설정 (처음이면 기기 등록) | 주인 |
+| GET | `/api_root/devices/` | 볼 수 있는 책상 카메라 (본인 것 + 공유받은 것) | 주인·조회용 |
+| GET / PATCH | `/api_root/devices/{id}/` | 설정 : mode(home/away), watch_labels(COCO 이름 목록), blur_person | 보기 : 둘 다, 바꾸기 : 주인 |
+| GET | `/api_root/devices/{id}/status/` | 책상 위 물건 현황 (지금 실행에서 물건마다 마지막 상태), 확인 안 한 경보 수 | 주인·조회용 |
+| POST | `/api_root/events/` | 엣지가 이벤트 게시 (multipart : device, kind, label, track_id, title, created, seen_at, session, confidence, box, image) | 주인 |
+| GET | `/api_root/events/` | 이벤트 목록 (최신순, 20개씩 `?page=`, `?size=` 최대 100) | 주인·조회용 |
+| GET | `/api_root/events/{id}/` | 이벤트 하나 | 주인·조회용 |
+| PATCH | `/api_root/events/{id}/` | 경보 확인 {"checked": true} (다른 값은 무시) | 주인 |
+| DELETE | `/api_root/events/{id}/` | 삭제 (사진 파일도 같이) | 주인 |
+| GET | `/api_root/events/{id}/image/`, `/thumbnail/` | 사진, 목록용 작은 사진 (권한 확인 후 내려줌) | 주인·조회용 |
 
-응답 예시
+목록 조건 : `device`, `date=YYYY-MM-DD`, `label=cell phone`, `kind=appear|disappear`, `alert=1`, `checked=0`,
+`track=2`, `after=이벤트 번호` (앱이 새 경보만 받을 때). 잘못된 값은 400.
 
-```json
-[
-  {
-    "id": 2,
-    "author": 1,
-    "title": "앱 업로드",
-    "text": "내용",
-    "created_date": "2026-10-13T15:59:20.312429+09:00",
-    "published_date": "2026-10-13T15:59:20.312324+09:00",
-    "image": "http://127.0.0.1:8000/media/images/2026/10/13/pig.png"
-  }
-]
-```
+이벤트를 받을 때 서버가 하는 일
+- `is_alert` : 기기가 외출 모드이고 (사라짐이거나 사람이 나타남) 이면 경보 (F1)
+- `mode` : 그때의 감시 모드를 같이 저장
+- `box` 가 있으면 그 주변만 4:3 으로 잘라 썸네일을 만들고, 사진 9칸 중 위치(`position`, 예 : 왼쪽 아래)를 저장
 
-### 인증 (토큰)
+## 웹 화면 (로그인 필요)
 
-수업 자료와 같이 헤더에 `Authorization: JWT <토큰>` 을 붙인다.
-토큰은 `/api-token-auth/` 로 받거나 `python manage.py drf_create_token <username>` 으로 만든다.
-
-```bash
-curl -X POST -S \
-  -H "Authorization: JWT <토큰>" \
-  -H 'Accept: application/json' \
-  -F "title=curl 테스트" \
-  -F "text=curl로 올린 글" \
-  -F "image=@media/images/pig.png;type=image/png" \
-  http://127.0.0.1:8000/api_root/Post/
-```
-
-## 수업 예제에서 바꾼 점
-
-| 문제 | 수정 |
+| 주소 | 화면 |
 |---|---|
-| `JWT` 헤더를 보내도 인증이 적용 안 됨 (권한 설정이 비어 있어서 누구나 글쓰기/삭제 가능) | `JWT` 키워드를 인식하는 토큰 인증 추가(`blog/authentication.py`), 조회는 누구나 / 쓰기는 토큰 필요, 수정·삭제는 작성자만 |
-| API로 글 쓸 때 `author` 를 직접 보내야 함 | 토큰 주인으로 자동 저장 (수업 자료 curl 예제처럼 author 없이 보내도 됨) |
-| `published_date` 없이 올리면 웹 메인에 안 보임 | 안 보내면 업로드 시각으로 채움 |
-| API 응답에 글 번호가 없음 | `id` 필드 추가 (앱에서 상세보기/삭제에 사용) |
-| `localhost:8000` 접속 시 400 에러 | `ALLOWED_HOSTS` 에 localhost 추가 |
-| 모델과 마이그레이션 이미지 경로 불일치 (`intruder_image/` ↔ `images/`) | `0004_alter_post_image` 마이그레이션 추가 |
-| 웹 글쓰기 폼에 사진이 없고, 상세 페이지에 사진이 안 나옴 | 사진 업로드 추가, 상세 페이지에 사진 표시, 목록은 최신순 |
-| 큰 사진이 화면 밖으로 넘침 | CSS로 크기 제한 |
-| 글을 지워도 사진 파일이 media 폴더에 남음 | 글 삭제 시 업로드 파일도 삭제 (기본 이미지는 유지) |
-| Browsable API에서 로그인할 방법이 없음 | `/api-auth/` 추가 → `/api_root/Post/` 오른쪽 위 Log in 후 HTML form으로 글쓰기 |
-| 뷰셋 이름 `IntruderImage` | 강의자료 ch05와 같이 `BlogImages` 로 변경 |
-| (공통평가 02) 강의자료 ch08 p12 화면과 이름이 다름 | 뷰셋 이름을 다시 `IntruderImage`(Browsable API 제목 "Intruder Image List"), 블로그 제목을 `Intruder Detection` 으로 변경 |
+| `/` | 책상 현황 (모드 바꾸기, 새 경보, 물건 목록), 최근 사진 |
+| `/events/` | 감지 기록 (날짜·물건·종류·경보로 거르기, 20개씩) |
+| `/events/{id}/` | 감지 상세 (확인 처리, 삭제는 주인만) |
+| `/accounts/login/` | 로그인 |
+| `/blog/` | 공통평가 02 블로그 (로그인 필요하게 바꿈) |
+| `/admin/` | 관리자 |
 
-## 테스트 / 코드 커버리지
+## 사진 보호 (F3)
 
-```bash
-coverage run manage.py test   # 테스트 80개
-coverage report               # 터미널에서 확인
-coverage html                 # htmlcov/index.html 생성
-open htmlcov/index.html
-```
+- 감지 사진은 `MEDIA_ROOT` 밖의 `private_media/` 에 저장 → `/media/` 주소로는 열리지 않는다
+- 사진은 `/api_root/events/{id}/image/` 처럼 권한을 확인하는 view 로만 내려준다 (주인, 공유받은 조회용 계정만)
+- 모든 API 기본 권한 `IsAuthenticated`, 남의 기기에는 게시·수정·삭제 불가
 
-- `blog/tests.py` : 모델, 웹 화면, REST API(인증/업로드/검증/삭제), 감지 기록(공통평가 02) 테스트
-- `api_checker/tests.py` : API 검증 엔진 테스트 (실제 테스트 서버 + 가짜 응답)
-- 설정은 `.coveragerc` (branch 커버리지 포함, migrations 제외)
-
-## API 검증 엔진 (api_checker)
-
-수업 자료의 `test_api.py`(requests로 토큰 받고 글 올리기)를 발전시켜서
-서버 API를 단계별로 자동 검사하는 프로그램. 서버 주소만 바꾸면 PythonAnywhere도 검사할 수 있다.
+## 테스트
 
 ```bash
-# 서버를 켜 둔 상태에서
-python -m api_checker http://127.0.0.1:8000 -u admin -i media/images/pig.png
-python -m api_checker https://woojin123123.pythonanywhere.com -u admin -i media/images/pig.png
+python manage.py test               # 140개
+coverage run manage.py test && coverage report     # 100%
 ```
 
-```
-================================================================
- PhotoBlog API 검증 결과 : http://127.0.0.1:8000
-================================================================
- 1. [PASS] 게시물 목록 조회 (GET)  - HTTP 200, 게시물 0개
- 2. [SKIP] 응답 필드 형식  - 게시물이 없음
- 3. [SKIP] 게시물 이미지 접근  - 게시물이 없음
- 4. [PASS] 인증 없는 글쓰기 차단  - HTTP 401
- 5. [PASS] 토큰 발급  - 516a5f... (admin)
- 6. [PASS] 토큰으로 업로드 (POST)  - HTTP 201, id=1
- 7. [PASS] 업로드한 글 목록 반영  - id=1 확인
- 8. [PASS] 업로드 이미지 접근  - image/png, 8,090 bytes
- 9. [PASS] 테스트 글 삭제 (DELETE)  - HTTP 204
-================================================================
- PASS 7 / FAIL 0 / SKIP 2
-```
+## PythonAnywhere
 
-- `-p` 를 안 주면 비밀번호를 입력받음
-- `--keep` : 테스트로 올린 글을 지우지 않고 남김
-- 하나라도 FAIL이면 종료 코드 1
-
-## PythonAnywhere 배포
-
-1. Bash 콘솔에서 `git clone https://github.com/JeonWooJin-sw/photoblog.git`
-2. `workon web_blog` (기존 가상환경) → `cd ~/photoblog/PhotoBlogServer` → `pip install -r requirements.txt`
-3. `python manage.py migrate` → `createsuperuser` → `collectstatic`
-4. WSGI 파일의 경로를 `~/photoblog/PhotoBlogServer` 로 변경
-5. Static files
-   - `/static/` → `/home/woojin123123/photoblog/PhotoBlogServer/staticfiles`
-   - `/media/` → `/home/woojin123123/photoblog/PhotoBlogServer/media`
-6. Reload
-
-### 공통평가 02 배포
-
-무료 계정은 웹 앱이 하나라서 01 사이트 폴더 자리에 이번 레포를 받았다. (Web 탭 경로는 그대로)
-
-```bash
-mv ~/photoblog ~/photoblog_01
-git clone https://github.com/JeonWooJin-sw/intruder-detection.git ~/photoblog
-cp ~/photoblog_01/PhotoBlogServer/db.sqlite3 ~/photoblog/PhotoBlogServer/
-cp -r ~/photoblog_01/PhotoBlogServer/media/images ~/photoblog/PhotoBlogServer/media/
-```
-
-이후 수정 반영 : `git pull` → `python manage.py collectstatic --noinput` → `touch /var/www/woojin123123_pythonanywhere_com_wsgi.py`
+- 웹앱 : Manual configuration, Python 3.13, source `/home/woojin123123/deskguard/Service_System`
+- WSGI 파일에 `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0` 을 `os.environ` 으로 넣음 (저장소에는 없음)
+- Static files : `/static/` → `/home/woojin123123/deskguard/Service_System/staticfiles` (`collectstatic`)
+- `/media/` 는 매핑하지 않음 (블로그 사진도 로그인 확인 view 로 내려줌)
