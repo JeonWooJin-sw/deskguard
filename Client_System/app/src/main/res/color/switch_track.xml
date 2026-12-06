@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 외출 모드 스위치 : 켜면 빨간색 (경보가 울리는 상태라는 표시) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/bad" android:state_checked="true" />
+    <item android:color="@color/line" />
+</selector>

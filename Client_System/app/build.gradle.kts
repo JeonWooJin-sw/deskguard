@@ -3,13 +3,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.photoviewer"
+    namespace = "com.woojin.deskguard"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.photoviewer"
+        applicationId = "com.woojin.deskguard"
         minSdk = 24
         targetSdk = 37
         versionCode = 1

@@ -2,9 +2,19 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <!-- 웹 블로그(PhotoBlog) 헤더와 같은 주황색 계열 -->
-    <color name="brand">#FFE67E00</color>
-    <color name="brand_dark">#FFB86500</color>
+    <!-- 웹 화면(DeskGuard)과 같은 주황색 -->
+    <color name="brand">#FFEF8A24</color>
+    <color name="brand_dark">#FFD9731A</color>
+    <color name="brand_soft">#FFFFF3E6</color>
     <color name="brand_container">#FFFFDDB8</color>
     <color name="on_brand_container">#FF2C1600</color>
+    <color name="ink">#FF1F2430</color>
+    <color name="muted">#FF6B7280</color>
+    <color name="line">#FFE5E7EB</color>
+    <color name="bg">#FFF6F7F9</color>
+    <color name="ok">#FF2E7D32</color>
+    <color name="ok_soft">#FFE7F5EA</color>
+    <color name="bad">#FFC62828</color>
+    <color name="bad_soft">#FFFDECEA</color>
+    <color name="bad_line">#FFF3B9B5</color>
 </resources>
