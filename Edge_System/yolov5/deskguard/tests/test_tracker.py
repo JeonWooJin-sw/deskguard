@@ -151,6 +151,27 @@ class SameObjectTests(unittest.TestCase):
         r.run(5, book, phone((150, 150, 230, 300)))
         self.assertEqual(r.log, [(APPEAR, 'book #1'), (APPEAR, 'cell phone #1')])
 
+    def test_weak_detection_keeps_present_object(self):
+        # 위에서 본 컵처럼 신뢰도가 0.25 아래로 내려가도, 있던 물건이면 이어 감 (사라짐 오경보 방지)
+        r = Runner()
+        r.run(5, cup())
+        r.run(20, cup(conf=0.15))
+        self.assertEqual(r.log, [(APPEAR, 'cup #1')])
+        r.run(20)
+        self.assertEqual(r.log, [(APPEAR, 'cup #1'), (DISAPPEAR, 'cup #1')])
+
+    def test_weak_detection_never_creates_object(self):
+        r = Runner()
+        r.run(20, cup(conf=0.2))
+        self.assertEqual((r.log, r.tracker.tracks), ([], []))
+
+    def test_candidate_needs_strong_detections(self):
+        # 후보는 강한 상자로만 이어짐 : 한 번 강하게 잡힌 뒤 약하게만 나오면 버림
+        r = Runner()
+        r.run(1, cup())
+        r.run(5, cup(conf=0.2))
+        self.assertEqual((r.log, r.tracker.tracks), ([], []))
+
     def test_person_never_merged_with_objects(self):
         r = Runner()
         r.run(5, Detection('person', CUP_A, 0.9))

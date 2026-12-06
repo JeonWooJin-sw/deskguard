@@ -8,6 +8,7 @@
 - 제목 뒤에 DESKGUARD_TAG(학번 뒤 4자리)를 붙임 (보고서 작성 규칙)
 - detect.py 에서 넘겨주는 값이 0/1 목록이 아니라 검출 상자라서, 여기서 0/1 목록으로 바꿔서 씀
 - 몇 번째 게시인지 터미널에 출력 (측정용)
+- detect.py 의 --conf-thres 기본값을 0.1 로 낮췄으므로 여기서 강의 기준 0.25 로 다시 거름
 """
 import os
 import pathlib
@@ -16,6 +17,8 @@ from datetime import datetime
 
 import cv2
 import requests
+
+LECTURE_CONF = 0.25     # 강의 코드 detect.py 의 conf_thres 기본값
 
 
 class Ch08ChangeDetection:
@@ -43,6 +46,8 @@ class Ch08ChangeDetection:
     def add(self, names, det, save_dir, image, now=None):
         detected_current = [0 for i in range(len(names))]
         for *xyxy, conf, cls in det:
+            if conf < LECTURE_CONF:     # detect.py 기본값을 0.1 로 낮췄으므로 강의 기준(0.25)으로 다시 거름
+                continue
             detected_current[int(cls)] = 1
 
         self.title = ''

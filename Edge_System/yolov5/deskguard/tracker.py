@@ -14,6 +14,11 @@
     있음 --잠깐 가려졌다 다시 보임(IoU >= 기준)--> 같은 번호 유지, 이벤트 없음
     있음 --같은 자리에서 종류만 바뀌어 검출(컵 <-> 마우스)--> 같은 물건으로 봄, 이벤트 없음
 
+신뢰도는 두 기준을 쓴다 (ByteTrack 방식)
+    new_conf 이상인 상자만 새 물건(후보)이 될 수 있고,
+    그보다 낮은 상자는 이미 '있음'인 물건을 이어 가는 데만 쓴다.
+    (위에서 내려다본 컵처럼 신뢰도가 0.25 근처를 오가면 강의 기준만으로는 2초 넘게 끊겨 사라짐 오경보가 났음)
+
 시간은 웹캠이면 실제 시각, 영상 파일이면 영상 속 시각을 쓴다.
 (02에서는 프레임 수로 셌는데, 컴퓨터 속도에 따라 1프레임 시간이 달라져서 초 단위로 바꿈)
 """
@@ -69,7 +74,7 @@ def iou(a, b):
 class ObjectTracker:
 
     def __init__(self, appear_seconds=0.4, disappear_seconds=2.0, iou_threshold=0.3,
-                 min_appear_frames=3, min_disappear_frames=3, reattach_iou=0.1, relabel_iou=0.5):
+                 min_appear_frames=3, min_disappear_frames=3, reattach_iou=0.1, relabel_iou=0.5, new_conf=0.25):
         self.appear_seconds = appear_seconds
         self.disappear_seconds = disappear_seconds
         self.iou_threshold = iou_threshold
@@ -77,6 +82,7 @@ class ObjectTracker:
         self.min_disappear_frames = min_disappear_frames
         self.reattach_iou = reattach_iou                    # 안 보이던 물건을 다시 붙일 때 기준 (조금 움직인 경우)
         self.relabel_iou = relabel_iou                      # 종류만 바뀌어 검출된 것을 같은 물건으로 볼 기준
+        self.new_conf = new_conf                            # 새 물건이 되려면 이 신뢰도 이상
         self.tracks = []
         self.counters = {}                                  # 종류별 마지막 번호
 
@@ -86,7 +92,13 @@ class ObjectTracker:
     def update(self, detections, now, image=None):
         """이번 프레임의 검출 결과로 물건 상태를 갱신하고 생긴 변화(나타남/사라짐)를 돌려줌"""
         changes = []
-        matched_tracks, matched_dets = self._match(detections)
+        strong = [d for d in detections if d.conf >= self.new_conf]
+        weak = [d for d in detections if d.conf < self.new_conf]
+        matched_tracks, matched_dets = self._match(strong)
+        # 약한 상자는 아직 못 찾은 '있음' 물건에만 이어 붙임
+        weak_tracks, weak_dets = self._match(weak, present_only=True, taken=matched_tracks)
+        matched_tracks += weak_tracks
+        matched_dets += weak_dets
 
         for track, det in zip(matched_tracks, matched_dets):
             track.box, track.conf = det.box, det.conf
@@ -111,7 +123,7 @@ class ObjectTracker:
                 self.tracks.remove(track)
                 changes.append(Change(DISAPPEAR, track, now))
 
-        for det in detections:
+        for det in strong:
             if det not in matched_dets and not self._duplicate(det):
                 track = Track(det.label, det.box, det.conf, first_time=now, last_time=now)
                 self.tracks.append(track)
@@ -133,7 +145,7 @@ class ObjectTracker:
         track.present = True
         track.last_image = image
 
-    def _match(self, detections):
+    def _match(self, detections, present_only=False, taken=()):
         """같은 종류끼리 IoU 가 큰 쌍부터 이어 붙임 (탐욕적 매칭)
 
         1단계 : 모든 물건과 IoU >= iou_threshold
@@ -144,7 +156,8 @@ class ObjectTracker:
                 (YOLO 가 컵을 마우스로 번갈아 판단하면 컵이 '사라짐' 경보가 잘못 울렸음, 사람은 제외)
         """
         matched_tracks, matched_dets = [], []
-        used_tracks, used_dets = set(), set()
+        used_tracks = {ti for ti, t in enumerate(self.tracks) if (present_only and not t.present) or t in taken}
+        used_dets = set()
 
         def assign(candidates, accept, same_label=True):
             pairs = []
@@ -164,7 +177,8 @@ class ObjectTracker:
                 matched_tracks.append(self.tracks[ti])
                 matched_dets.append(detections[di])
 
-        assign(range(len(self.tracks)), lambda t, d, score: score >= self.iou_threshold)
+        assign([ti for ti in range(len(self.tracks)) if ti not in used_tracks],
+               lambda t, d, score: score >= self.iou_threshold)
         assign([ti for ti, t in enumerate(self.tracks) if t.present and ti not in used_tracks],
                lambda t, d, score: score >= self.reattach_iou or _center_inside(d.box, t.box))
         assign([ti for ti, t in enumerate(self.tracks) if t.present and ti not in used_tracks and t.label != 'person'],

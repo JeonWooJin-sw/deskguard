@@ -20,8 +20,8 @@ FRAME = 0.15
 
 
 def det(*items):
-    """(cls, x1, y1, x2, y2) 목록 -> detect.py 가 넘겨주는 N x 6 배열"""
-    rows = [[x1, y1, x2, y2, 0.85, cls] for cls, x1, y1, x2, y2 in items]
+    """(cls, x1, y1, x2, y2[, conf]) 목록 -> detect.py 가 넘겨주는 N x 6 배열 (신뢰도 기본 0.85)"""
+    rows = [[*item[1:5], item[5] if len(item) > 5 else 0.85, item[0]] for item in items]
     return np.array(rows, dtype=np.float32).reshape(-1, 6)
 
 
@@ -85,6 +85,7 @@ class EdgeTests(unittest.TestCase):
         self.logs = []
         self.uplink = FakeUplink()
         self.cd = ChangeDetection(NAMES, client=FakeClient(config()), uplink=self.uplink, log=self.logs.append)
+        self.cd.realtime = False            # 테스트는 기다리지 않고 영상 시각만 넘김
         self.t = 0.0
         self.image = frame()
 
@@ -97,9 +98,11 @@ class EdgeTests(unittest.TestCase):
     def test_start_logs_login_and_settings(self):
         self.assertTrue(self.uplink.started)
         self.assertIn('로그인 : woojin0399 @ http://server (토큰 abcdef...)', self.logs[0])
-        self.assertIn('책상 카메라 "desk-0399" (번호 7)', self.logs[1])
-        self.assertIn('감시 모드 재실', self.logs[2])
-        self.assertIn('감시할 물건 2종', self.logs[2])
+        self.assertIn('판단 기준 - 나타남 0.4초 / 사라짐 2.0초 / 새 물건 신뢰도 0.25 이상, 있던 물건 유지 0.1 이상',
+                      self.logs[1])
+        self.assertIn('책상 카메라 "desk-0399" (번호 7)', self.logs[2])
+        self.assertIn('감시 모드 재실', self.logs[3])
+        self.assertIn('감시할 물건 2종', self.logs[3])
 
     def test_appear_and_disappear_events(self):
         sent = self.run_frames(5, (CUP, 100, 100, 300, 300))
@@ -113,6 +116,14 @@ class EdgeTests(unittest.TestCase):
         self.assertEqual(gone.box, (75, 75, 225, 225))           # 1280 -> 960 으로 줄인 사진 기준 위치
         self.assertTrue(gone.file_name.endswith('_cup_1_disappear.jpg'))
         self.assertIn('사라짐 cup #1 (마지막', self.logs[-1])
+
+    def test_weak_boxes_only_keep_existing_objects(self):
+        # 신뢰도 0.1~0.25 상자 : 있던 컵은 이어 가지만 새 물건은 만들지 않음, 0.1 미만은 무시
+        self.run_frames(5, (CUP, 100, 100, 300, 300))
+        sent = self.run_frames(20, (CUP, 100, 100, 300, 300, 0.15), (PHONE, 600, 100, 700, 300, 0.2))
+        self.assertEqual(sent, [('appear', 'cup #1 나타남 (0399)')])
+        sent = self.run_frames(20, (CUP, 100, 100, 300, 300, 0.05))
+        self.assertEqual(sent[-1], ('disappear', 'cup #1 사라짐 (0399)'))
 
     def test_photo_footer_is_ascii(self):
         # OpenCV 기본 글꼴은 한글을 못 그려서(??? 로 나옴) 사진 아래 글씨는 영어로
@@ -195,6 +206,21 @@ class EdgeTests(unittest.TestCase):
         self.cd.close()
         self.assertTrue(self.uplink.stopped)
 
+    def test_video_file_paced_to_real_time(self):
+        self.cd.realtime = True
+        self.cd.sleep = mock.Mock()
+        self.cd.add(NAMES, det(), None, self.image, 10.0)         # 첫 프레임 : 기준만 잡음
+        self.cd.sleep.assert_not_called()
+        self.cd.add(NAMES, det(), None, self.image, 11.5)         # 영상 1.5초 뒤 -> 약 1.5초 기다림
+        self.assertAlmostEqual(self.cd.sleep.call_args.args[0], 1.5, delta=0.2)
+
+    def test_realtime_setting(self):
+        with mock.patch.dict(os.environ, {'DESKGUARD_REALTIME': '0'}):
+            cd = ChangeDetection(NAMES, client=FakeClient(config()), uplink=FakeUplink(), log=self.logs.append)
+        self.assertFalse(cd.realtime)
+        self.assertTrue(self.cd.__class__(NAMES, client=FakeClient(config()), uplink=FakeUplink(),
+                                          log=self.logs.append).realtime)       # 기본은 켜짐
+
     def test_wall_clock_when_no_time_given(self):
         self.cd.add(NAMES, det((CUP, 100, 100, 300, 300)), None, self.image)
         self.assertEqual(len(self.cd.tracker.tracks), 1)
@@ -251,6 +277,11 @@ class Ch08Tests(unittest.TestCase):
         titles, out = self.run_frames([cup], [], [cup])
         self.assertEqual(titles, ['cup (0399)', 'cup (0399)'])
         self.assertIn('게시 2번째', out)
+
+    def test_lecture_confidence_025(self):
+        # detect.py 기본값을 0.1 로 낮춰도 강의 방식은 0.25 미만을 무시 (적용 전 측정이 강의 코드와 같게)
+        titles, _ = self.run_frames([(CUP, 100, 100, 300, 300, 0.2)], [(CUP, 100, 100, 300, 300, 0.3)])
+        self.assertEqual(titles, ['cup (0399)'])
 
     def test_two_cups_are_one_class(self):
         titles, _ = self.run_frames([(CUP, 100, 100, 300, 300), (CUP, 500, 100, 700, 300)],

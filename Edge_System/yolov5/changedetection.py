@@ -16,6 +16,9 @@
     DESKGUARD_PASSWORD   비밀번호
     DESKGUARD_DEVICE     책상 카메라 이름 (기본 my-desk, 처음 heartbeat 때 서버에 자동 등록)
     DESKGUARD_TAG        제목 끝에 붙일 식별 문자열 (예: 0399)
+    DESKGUARD_NEW_CONF   새 물건으로 볼 최소 신뢰도 (기본 0.25 = 강의 코드 기준)
+    DESKGUARD_KEEP_CONF  이미 있는 물건을 이어 갈 최소 신뢰도 (기본 0.1, detect.py --conf-thres 기본값도 0.1)
+    DESKGUARD_REALTIME   1 이면 영상 파일을 실제 시간 속도로 처리 (기본 1, 웹캠처럼 동작 : 시연·알림 지연 측정용)
     DESKGUARD_COMPARE    ch08 이면 강의 코드 방식으로 실행 (적용 전 측정용, ch08_changedetection.py)
 """
 import os
@@ -62,9 +65,11 @@ class ChangeDetection:
         self.names = names
         self.log = log
         self.tag = os.environ.get('DESKGUARD_TAG', '')
+        self.keep_conf = env_float('DESKGUARD_KEEP_CONF', 0.1)
         self.tracker = ObjectTracker(appear_seconds=env_float('DESKGUARD_APPEAR_SECONDS', 0.4),
                                      disappear_seconds=env_float('DESKGUARD_DISAPPEAR_SECONDS', 2.0),
-                                     iou_threshold=env_float('DESKGUARD_IOU', 0.3))
+                                     iou_threshold=env_float('DESKGUARD_IOU', 0.3),
+                                     new_conf=env_float('DESKGUARD_NEW_CONF', 0.25))
         # 엣지를 켤 때마다 새 실행 번호 (서버 현황은 지금 실행의 물건만 보여줌)
         self.session = datetime.now().strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex[:4]
         self.client = client or DeskGuardClient(
@@ -80,6 +85,8 @@ class ChangeDetection:
         self.config = None
         self.client.login()
         self.log(f'[{stamp()}] 로그인 : {self.client.username} @ {self.client.host} (토큰 {self.client.token[:6]}...)')
+        self.log(f'[{stamp()}] 판단 기준 - 나타남 {self.tracker.appear_seconds}초 / 사라짐 {self.tracker.disappear_seconds}초'
+                 f' / 새 물건 신뢰도 {self.tracker.new_conf} 이상, 있던 물건 유지 {self.keep_conf} 이상')
         self.uplink.set_config(self.client.heartbeat())
         self.apply_config(self.uplink.get_config())
         self.uplink.start()
@@ -87,6 +94,9 @@ class ChangeDetection:
         self.frames = 0
         self.fps_started = time.monotonic()
         self.scale = 1.0
+        self.realtime = os.environ.get('DESKGUARD_REALTIME', '1') == '1'
+        self.video_start = None
+        self.sleep = time.sleep
 
     # ---------- F2 : 서버(앱)에서 바꾼 설정 반영 ----------
     def apply_config(self, config):
@@ -113,12 +123,17 @@ class ChangeDetection:
     # ---------- detect.py 에서 프레임마다 호출 ----------
     def add(self, names, det, save_dir, im0, now=None):
         """det : N x 6 (x1, y1, x2, y2, conf, cls) - im0 좌표, im0 : 상자를 그리기 전 원본 프레임"""
-        now = time.monotonic() if now is None else now
+        if now is None:
+            now = time.monotonic()          # 웹캠 : 실제 시각
+        elif self.realtime:
+            self._pace(now)                 # 영상 파일 : 영상 속 시각에 맞춰 기다림
         self.apply_config(self.uplink.get_config())
         self._count_fps()
 
         detections, people = [], []
         for *xyxy, conf, cls in det:
+            if conf < self.keep_conf:
+                continue
             label = names[int(cls)]
             box = tuple(float(v) for v in xyxy)
             if label == 'person':
@@ -144,6 +159,14 @@ class ChangeDetection:
 
     def close(self):
         self.uplink.stop()
+
+    def _pace(self, video_time):
+        """영상 파일을 실제 시간 속도로 (빠른 컴퓨터에서는 3분 영상이 몇십 초에 끝나서 알림 지연을 잴 수 없었음)"""
+        if self.video_start is None:
+            self.video_start = time.monotonic() - video_time
+        wait = self.video_start + video_time - time.monotonic()
+        if wait > 0:
+            self.sleep(wait)
 
     def _count_fps(self):
         self.frames += 1
