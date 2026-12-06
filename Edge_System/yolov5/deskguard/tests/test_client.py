@@ -19,7 +19,7 @@ def make_event(kind='disappear'):
     now = datetime(2026, 12, 6, 21, 3, 15, tzinfo=timezone(timedelta(hours=9)))
     return EdgeEvent(kind, 'cell phone', 2, 'cell phone #2 사라짐 (0399)', now,
                      now - timedelta(seconds=2) if kind == 'disappear' else None, 0.876, b'\xff\xd8jpeg',
-                     '210315_cell_phone_2_disappear.jpg')
+                     '210315_cell_phone_2_disappear.jpg', (50, 60, 250, 260) if kind == 'disappear' else None)
 
 
 class ClientTests(unittest.TestCase):
@@ -70,6 +70,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(data['created'], '2026-12-06T21:03:15+09:00')
         self.assertEqual(data['seen_at'], '2026-12-06T21:03:13+09:00')
         self.assertEqual(data['confidence'], 0.876)
+        self.assertEqual(data['box'], '50,60,250,260')          # 서버가 목록용 사진을 이 부분만 잘라 만듦
         self.assertEqual(kwargs['files']['image'][2], 'image/jpeg')
 
     def test_post_event_registers_device_first(self):
@@ -78,6 +79,7 @@ class ClientTests(unittest.TestCase):
         self.client.post_event(make_event('appear'))
         self.assertEqual(self.http.post.call_args.kwargs['data']['device'], 3)
         self.assertNotIn('seen_at', self.http.post.call_args.kwargs['data'])
+        self.assertNotIn('box', self.http.post.call_args.kwargs['data'])
 
     def test_relogin_once_on_401(self):
         self.client.token = 'old'

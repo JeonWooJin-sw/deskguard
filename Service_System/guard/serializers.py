@@ -62,7 +62,8 @@ class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Event
         fields = ('id', 'device', 'device_name', 'kind', 'kind_display', 'label', 'label_ko', 'track_id',
-                  'title', 'created', 'seen_at', 'session', 'confidence', 'mode', 'mode_display', 'is_alert', 'checked',
+                  'title', 'created', 'seen_at', 'session', 'confidence', 'box', 'position', 'mode', 'mode_display',
+                  'is_alert', 'checked',
                   'checked_at', 'image_url', 'thumbnail_url')
         read_only_fields = fields
 
@@ -77,11 +78,12 @@ class EventSerializer(serializers.ModelSerializer):
 class EventCreateSerializer(serializers.ModelSerializer):
     """엣지 -> 서버 : 이벤트 게시 (multipart, image 필수)"""
     device = serializers.PrimaryKeyRelatedField(queryset=Device.objects.none())
+    box = serializers.CharField(required=False, max_length=40)     # "x1,y1,x2,y2" (multipart 라서 문자열)
 
     class Meta:
         model = Event
         fields = ('device', 'kind', 'label', 'track_id', 'title', 'created', 'seen_at', 'session',
-                  'confidence', 'image')
+                  'confidence', 'box', 'image')
         extra_kwargs = {
             'created': {'required': False},
             'title': {'required': False},
@@ -102,6 +104,15 @@ class EventCreateSerializer(serializers.ModelSerializer):
         if value < 1:
             raise serializers.ValidationError('track_id 는 1부터 시작합니다.')
         return value
+
+    def validate_box(self, value):
+        try:
+            box = [int(v) for v in value.split(',')]
+        except ValueError:
+            raise serializers.ValidationError('x1,y1,x2,y2 정수 4개로 보내야 합니다.')
+        if len(box) != 4 or min(box) < 0 or box[0] >= box[2] or box[1] >= box[3]:
+            raise serializers.ValidationError('x1,y1,x2,y2 정수 4개로 보내야 합니다. (x1 < x2, y1 < y2)')
+        return box
 
     def validate_image(self, image):
         if image.size > settings.MAX_UPLOAD_IMAGE_SIZE:

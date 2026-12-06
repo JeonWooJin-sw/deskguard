@@ -110,6 +110,7 @@ class EdgeTests(unittest.TestCase):
         self.assertAlmostEqual((gone.created - gone.seen_at).total_seconds(), 2.1, delta=0.2)
         picture = cv2.imdecode(np.frombuffer(gone.jpeg, np.uint8), cv2.IMREAD_COLOR)
         self.assertEqual(picture.shape[:2], (540, 960))          # 960 폭으로 줄여서 보냄
+        self.assertEqual(gone.box, (75, 75, 225, 225))           # 1280 -> 960 으로 줄인 사진 기준 위치
         self.assertTrue(gone.file_name.endswith('_cup_1_disappear.jpg'))
         self.assertIn('사라짐 cup #1 (마지막', self.logs[-1])
 

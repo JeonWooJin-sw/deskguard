@@ -49,6 +49,7 @@ class EdgeEvent:
     confidence: float
     jpeg: bytes
     file_name: str
+    box: tuple = None       # 사진 속 물건 위치 (x1, y1, x2, y2) : 서버가 목록용 사진을 이 부분만 잘라 만듦
 
 
 def env_float(name, default):
@@ -168,7 +169,8 @@ class ChangeDetection:
             image = drawing.blur_people(image, [drawing.scale_box(b, self.scale) for b in people])   # F3
         color = drawing.GREEN if change.kind == APPEAR else drawing.RED
         footer = f'{title}  {created:%Y-%m-%d %H:%M:%S}' + (f'  last seen {seen_at:%H:%M:%S}' if seen_at else '')
-        picture = drawing.event_picture(image, drawing.scale_box(track.box, self.scale), track.name, color, footer)
+        box = drawing.scale_box(track.box, self.scale)
+        picture = drawing.event_picture(image, box, track.name, color, footer)
         jpeg = cv2.imencode('.jpg', picture, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
         file_name = f'{created:%H%M%S}_{track.label.replace(" ", "_")}_{track.number}_{change.kind}.jpg'
 
@@ -180,7 +182,7 @@ class ChangeDetection:
         last = f' (마지막 {seen_at:%H:%M:%S})' if seen_at else ''
         self.log(f'[{stamp()}] {KIND_KO[change.kind]} {track.name}{last} -> 서버로 보냄')
         self.uplink.submit(EdgeEvent(change.kind, track.label, track.number, title, created, seen_at,
-                                     track.conf, jpeg, file_name))
+                                     track.conf, jpeg, file_name, box))
 
 
 def create_change_detection(names):

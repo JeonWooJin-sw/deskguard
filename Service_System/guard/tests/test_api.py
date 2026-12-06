@@ -1,6 +1,7 @@
 import os
 
 from django.test import override_settings
+from PIL import Image
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.authtoken.models import Token
@@ -196,6 +197,22 @@ class EventCreateTests(ApiBase):
         self.assertEqual((data['mode'], data['mode_display']), ('away', '외출'))   # 그때의 모드를 같이 저장
         self.assertFalse(self.post_event(kind='appear', label='cup').data['is_alert'])
         self.assertTrue(self.post_event(kind='appear', label='person').data['is_alert'])
+
+    def test_box_makes_object_thumbnail_and_position(self):
+        self.login(self.owner)
+        data = self.post_event(kind='disappear', box='10,400,200,530').data
+        self.assertEqual(data['box'], [10, 400, 200, 530])
+        self.assertEqual(data['position'], '왼쪽 아래')
+        event = Event.objects.get(pk=data['id'])
+        with Image.open(event.thumbnail.path) as thumb:
+            self.assertEqual(thumb.width * 3, thumb.height * 4)
+
+    def test_invalid_box_rejected(self):
+        self.login(self.owner)
+        for box in ('1,2,3', 'a,b,c,d', '10,10,5,20', '-1,0,5,5'):
+            response = self.post_event(box=box)
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, box)
+            self.assertIn('box', response.data)
 
     def test_disappear_in_home_mode_is_not_alert(self):
         self.login(self.owner)

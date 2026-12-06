@@ -64,6 +64,8 @@ class DeskGuardClient:
         }
         if event.seen_at is not None:
             data['seen_at'] = event.seen_at.isoformat()
+        if event.box:
+            data['box'] = ','.join(str(int(v)) for v in event.box)
         files = {'image': (event.file_name, event.jpeg, 'image/jpeg')}
         return self._post('/api_root/events/', data=data, files=files).json()
 

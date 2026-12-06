@@ -6,10 +6,33 @@ from django.utils import timezone
 from PIL import Image
 
 from guard.labels import COCO_LABELS, DEFAULT_WATCH_LABELS, label_ko
-from guard.models import Device, Event, device_status
+from guard.models import Device, Event, box_position, device_status, thumbnail_crop
 from guard.storage import private_storage
 
 from .helpers import DataMixin, TempMediaMixin, jpeg
+
+
+class ThumbnailMathTests(TestCase):
+
+    def test_crop_keeps_margin_and_4_3(self):
+        left, top, right, bottom = thumbnail_crop([400, 200, 600, 350], 960, 540)
+        self.assertEqual((right - left) * 3, (bottom - top) * 4)          # 4:3
+        self.assertTrue(left < 400 and right > 600 and top < 200 and bottom > 350)
+
+    def test_small_object_gets_minimum_width(self):
+        self.assertEqual(thumbnail_crop([470, 260, 490, 280], 960, 540), (360, 180, 600, 360))
+
+    def test_crop_stays_inside_picture(self):
+        self.assertEqual(thumbnail_crop([0, 0, 100, 100], 960, 540)[:2], (0, 0))
+        left, top, right, bottom = thumbnail_crop([900, 500, 960, 540], 960, 540)
+        self.assertEqual((right, bottom), (960, 540))
+        self.assertEqual(thumbnail_crop([0, 0, 960, 540], 960, 540), (0, 0, 960, 540))   # 화면 전체
+
+    def test_position_9_cells(self):
+        self.assertEqual(box_position([10, 400, 100, 500], 960, 540), '왼쪽 아래')
+        self.assertEqual(box_position([430, 220, 530, 320], 960, 540), '가운데')
+        self.assertEqual(box_position([800, 220, 900, 320], 960, 540), '오른쪽')
+        self.assertEqual(box_position([430, 10, 530, 100], 960, 540), '가운데 위')
 
 
 class LabelTests(TestCase):
@@ -89,6 +112,13 @@ class EventModelTests(DataMixin, TempMediaMixin, TestCase):
         event = self.event()
         with Image.open(event.thumbnail.path) as thumb:
             self.assertEqual(thumb.size, (320, 180))
+
+    def test_thumbnail_cropped_around_box(self):
+        event = self.event(box=[400, 200, 600, 350])
+        event.refresh_from_db()
+        self.assertEqual(event.position, '가운데')
+        with Image.open(event.thumbnail.path) as thumb:
+            self.assertEqual(thumb.size, (320, 240))                    # 물건 주변만 4:3
 
     def test_small_image_thumbnail_keeps_size(self):
         event = Event.objects.create(device=self.device, kind='appear', label='cup', track_id=1,

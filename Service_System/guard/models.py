@@ -15,6 +15,30 @@ from .storage import private_storage
 THUMBNAIL_WIDTH = 320
 
 
+def thumbnail_crop(box, width, height, margin=0.35, min_width=240):
+    """목록용 사진은 물건 주변만 (물건 크기의 35% 여유, 앱 목록 칸과 같은 4:3, 작은 물건도 가로 240px 이상)"""
+    x1, y1, x2, y2 = box
+    w = max((x2 - x1) * (1 + 2 * margin), (y2 - y1) * (1 + 2 * margin) * 4 / 3, min_width)
+    w = min(4 * round(w / 4), width)            # 4의 배수로 해서 4:3 이 정확히 맞게
+    h = min(w * 3 // 4, height)
+    left = round(min(max((x1 + x2) / 2 - w / 2, 0), width - w))
+    top = round(min(max((y1 + y2) / 2 - h / 2, 0), height - h))
+    return left, top, left + w, top + h
+
+
+def box_position(box, width, height):
+    """사진을 가로·세로 3칸으로 나눠 물건이 있던 곳 : '왼쪽 아래', '가운데', '오른쪽' ..."""
+    cx = (box[0] + box[2]) / 2 / width
+    cy = (box[1] + box[3]) / 2 / height
+    h = '왼쪽' if cx < 1 / 3 else '오른쪽' if cx > 2 / 3 else '가운데'
+    v = '위' if cy < 1 / 3 else '아래' if cy > 2 / 3 else '가운데'
+    if h == v == '가운데':
+        return '가운데'
+    if v == '가운데':
+        return h
+    return f'{h} {v}'
+
+
 def default_watch_labels():
     return list(DEFAULT_WATCH_LABELS)
 
@@ -98,6 +122,8 @@ class Event(models.Model):
     seen_at = models.DateTimeField(null=True, blank=True)   # 사라짐: 마지막으로 보인 시각
     session = models.CharField(max_length=40, blank=True)
     confidence = models.FloatField(null=True, blank=True)
+    box = models.JSONField(null=True, blank=True)           # 사진 속 물건 위치 [x1, y1, x2, y2]
+    position = models.CharField(max_length=20, blank=True)  # '왼쪽 아래' (사진을 9칸으로 나눈 위치)
     mode = models.CharField(max_length=10, choices=Device.MODE_CHOICES, default=Device.MODE_HOME)  # 그때의 감시 모드
     is_alert = models.BooleanField(default=False)           # F1: 외출 모드에서 생긴 경보
     checked = models.BooleanField(default=False)
@@ -127,9 +153,15 @@ class Event(models.Model):
         super().save(*args, **kwargs)
 
     def make_thumbnail(self):
-        """목록용 작은 사진 (가로 320px). 앱 목록이 원본 사진을 받지 않게 서버에서 만든다"""
+        """목록용 작은 사진 (가로 320px). 앱 목록이 원본 사진을 받지 않게 서버에서 만든다
+        엣지가 물건 위치(box)를 보냈으면 그 주변만 잘라서 목록에서도 어떤 물건인지 보이게 한다"""
         with self.image.open('rb') as f:
             img = ImageOps.exif_transpose(Image.open(f)).convert('RGB')
+        fields = ['thumbnail']
+        if self.box:
+            self.position = box_position(self.box, img.width, img.height)
+            img = img.crop(thumbnail_crop(self.box, img.width, img.height))
+            fields.append('position')
         if img.width > THUMBNAIL_WIDTH:
             img = img.resize((THUMBNAIL_WIDTH, max(1, round(img.height * THUMBNAIL_WIDTH / img.width))),
                              Image.Resampling.LANCZOS)
@@ -137,7 +169,7 @@ class Event(models.Model):
         img.save(buffer, 'JPEG', quality=80)
         name = PurePath(self.image.name).stem + '_thumb.jpg'
         self.thumbnail.save(name, ContentFile(buffer.getvalue()), save=False)
-        self.save(update_fields=['thumbnail'])
+        self.save(update_fields=fields)
 
     def mark_checked(self):
         if not self.checked:
