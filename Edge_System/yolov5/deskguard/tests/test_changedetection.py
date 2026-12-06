@@ -114,6 +114,15 @@ class EdgeTests(unittest.TestCase):
         self.assertTrue(gone.file_name.endswith('_cup_1_disappear.jpg'))
         self.assertIn('사라짐 cup #1 (마지막', self.logs[-1])
 
+    def test_photo_footer_is_ascii(self):
+        # OpenCV 기본 글꼴은 한글을 못 그려서(??? 로 나옴) 사진 아래 글씨는 영어로
+        with mock.patch.object(changedetection.drawing, 'event_picture',
+                               wraps=changedetection.drawing.event_picture) as picture:
+            self.run_frames(5, (CUP, 100, 100, 300, 300))
+        footer = picture.call_args.args[4]
+        self.assertTrue(footer.isascii())
+        self.assertTrue(footer.startswith('cup #1 appear (0399)  '))
+
     def test_unwatched_label_ignored_until_setting_changes(self):
         # F2 : 앱에서 감시할 물건에 TV 를 추가하면 다음 프레임부터 추적
         self.run_frames(5, (TV, 100, 100, 300, 300))

@@ -124,11 +124,38 @@ class SameObjectTests(unittest.TestCase):
         names = sorted((t.name, t.present) for t in r.tracker.tracks)
         self.assertEqual(names, [('cup #0', False), ('cup #1', True)])
 
-    def test_different_labels_never_matched(self):
+    def test_label_flip_at_same_spot_is_same_object(self):
+        # YOLO 가 같은 컵을 cup / mouse 로 번갈아 판단해도 컵 #1 하나로 봄 (예전에는 컵 '사라짐' 경보가 잘못 울림)
         r = Runner()
-        r.run(5, cup(PHONE))
-        r.run(20, phone())
-        self.assertEqual(r.log, [(APPEAR, 'cup #1'), (APPEAR, 'cell phone #1'), (DISAPPEAR, 'cup #1')])
+        r.run(5, cup())
+        for _ in range(10):
+            r.run(1, Detection('mouse', (101, 102, 201, 221), 0.4))
+            r.run(1, cup())
+        r.run(10, Detection('mouse', CUP_A, 0.4))                  # 1.5초 동안 계속 mouse 로만 나와도
+        self.assertEqual(r.log, [(APPEAR, 'cup #1')])
+        r.run(20)
+        self.assertEqual(r.log, [(APPEAR, 'cup #1'), (DISAPPEAR, 'cup #1')])
+
+    def test_two_labels_on_one_object_make_one_event(self):
+        # 한 물건에 cup 과 mouse 상자가 같이 나오는 경우 : 나타남은 한 번만
+        r = Runner()
+        r.run(10, cup(), Detection('mouse', (102, 100, 202, 222), 0.3))
+        self.assertEqual(r.log, [(APPEAR, 'cup #1')])
+        self.assertEqual([t.label for t in r.tracker.tracks], ['cup'])
+
+    def test_small_object_on_top_is_separate(self):
+        # 책 위에 올린 휴대폰처럼 겹쳐도 크기가 다르면(IoU 작음) 다른 물건
+        r = Runner()
+        book = Detection('book', (100, 100, 500, 400), 0.9)
+        r.run(5, book)
+        r.run(5, book, phone((150, 150, 230, 300)))
+        self.assertEqual(r.log, [(APPEAR, 'book #1'), (APPEAR, 'cell phone #1')])
+
+    def test_person_never_merged_with_objects(self):
+        r = Runner()
+        r.run(5, Detection('person', CUP_A, 0.9))
+        r.run(5, Detection('person', CUP_A, 0.9), cup())
+        self.assertEqual(r.log, [(APPEAR, 'person #1'), (APPEAR, 'cup #1')])
 
 
 class DisappearTests(unittest.TestCase):

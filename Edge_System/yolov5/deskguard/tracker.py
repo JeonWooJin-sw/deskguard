@@ -12,6 +12,7 @@
     후보 --한 번이라도 놓침--> 버림 (오검출)
     있음 --DISAPPEAR 시간 동안 연속으로 안 보임--> 사라짐 : 'disappear' 이벤트 (F1)
     있음 --잠깐 가려졌다 다시 보임(IoU >= 기준)--> 같은 번호 유지, 이벤트 없음
+    있음 --같은 자리에서 종류만 바뀌어 검출(컵 <-> 마우스)--> 같은 물건으로 봄, 이벤트 없음
 
 시간은 웹캠이면 실제 시각, 영상 파일이면 영상 속 시각을 쓴다.
 (02에서는 프레임 수로 셌는데, 컴퓨터 속도에 따라 1프레임 시간이 달라져서 초 단위로 바꿈)
@@ -68,13 +69,14 @@ def iou(a, b):
 class ObjectTracker:
 
     def __init__(self, appear_seconds=0.4, disappear_seconds=2.0, iou_threshold=0.3,
-                 min_appear_frames=3, min_disappear_frames=3, reattach_iou=0.1):
+                 min_appear_frames=3, min_disappear_frames=3, reattach_iou=0.1, relabel_iou=0.5):
         self.appear_seconds = appear_seconds
         self.disappear_seconds = disappear_seconds
         self.iou_threshold = iou_threshold
         self.min_appear_frames = min_appear_frames          # 시간이 지나도 최소 이만큼은 연속으로 보여야 함
         self.min_disappear_frames = min_disappear_frames
         self.reattach_iou = reattach_iou                    # 안 보이던 물건을 다시 붙일 때 기준 (조금 움직인 경우)
+        self.relabel_iou = relabel_iou                      # 종류만 바뀌어 검출된 것을 같은 물건으로 볼 기준
         self.tracks = []
         self.counters = {}                                  # 종류별 마지막 번호
 
@@ -94,6 +96,9 @@ class ObjectTracker:
             if track.present:
                 track.last_image = image
             elif (now - track.first_time >= self.appear_seconds and track.hits >= self.min_appear_frames):
+                if self._duplicate(track):
+                    self.tracks.remove(track)               # 같은 물건이 다른 종류로도 잡힌 후보
+                    continue
                 self._confirm(track, image)
                 changes.append(Change(APPEAR, track, now))
 
@@ -107,13 +112,20 @@ class ObjectTracker:
                 changes.append(Change(DISAPPEAR, track, now))
 
         for det in detections:
-            if det not in matched_dets:
+            if det not in matched_dets and not self._duplicate(det):
                 track = Track(det.label, det.box, det.conf, first_time=now, last_time=now)
                 self.tracks.append(track)
                 if self.appear_seconds <= 0 and self.min_appear_frames <= 1:
                     self._confirm(track, image)
                     changes.append(Change(APPEAR, track, now))
         return changes
+
+    def _duplicate(self, item):
+        """이미 '있음'인 다른 종류의 물건과 거의 같은 자리 (YOLO 가 한 물건을 두 종류로 같이 낸 경우)"""
+        if item.label == 'person':
+            return False
+        return any(t.present and t is not item and t.label not in (item.label, 'person')
+                   and iou(t.box, item.box) >= self.relabel_iou for t in self.tracks)
 
     def _confirm(self, track, image):
         self.counters[track.label] = self.counters.get(track.label, 0) + 1
@@ -128,16 +140,18 @@ class ObjectTracker:
         2단계 : 1단계에서 못 찾은 '있음' 물건(손에 가려졌다가 조금 움직여 다시 보이는 경우)은
                 IoU >= reattach_iou 이거나 새 상자 중심이 원래 상자 안에 있으면 같은 물건으로 봄
                 (이걸 안 하면 살짝 옮긴 물건이 새 번호로 또 '나타남' 이 됨)
+        3단계 : 그래도 못 찾은 '있음' 물건은 종류가 달라도 IoU >= relabel_iou 이면 같은 물건
+                (YOLO 가 컵을 마우스로 번갈아 판단하면 컵이 '사라짐' 경보가 잘못 울렸음, 사람은 제외)
         """
         matched_tracks, matched_dets = [], []
         used_tracks, used_dets = set(), set()
 
-        def assign(candidates, accept):
+        def assign(candidates, accept, same_label=True):
             pairs = []
             for ti in candidates:
                 track = self.tracks[ti]
                 for di, det in enumerate(detections):
-                    if di not in used_dets and det.label == track.label:
+                    if di not in used_dets and (det.label == track.label or not same_label):
                         score = iou(track.box, det.box)
                         if accept(track, det, score):
                             pairs.append((score, ti, di))
@@ -153,6 +167,8 @@ class ObjectTracker:
         assign(range(len(self.tracks)), lambda t, d, score: score >= self.iou_threshold)
         assign([ti for ti, t in enumerate(self.tracks) if t.present and ti not in used_tracks],
                lambda t, d, score: score >= self.reattach_iou or _center_inside(d.box, t.box))
+        assign([ti for ti, t in enumerate(self.tracks) if t.present and ti not in used_tracks and t.label != 'person'],
+               lambda t, d, score: d.label != 'person' and score >= self.relabel_iou, same_label=False)
         return matched_tracks, matched_dets
 
 

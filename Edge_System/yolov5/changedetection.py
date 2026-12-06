@@ -168,7 +168,9 @@ class ChangeDetection:
         if self.mode == 'home' and self.blur:
             image = drawing.blur_people(image, [drawing.scale_box(b, self.scale) for b in people])   # F3
         color = drawing.GREEN if change.kind == APPEAR else drawing.RED
-        footer = f'{title}  {created:%Y-%m-%d %H:%M:%S}' + (f'  last seen {seen_at:%H:%M:%S}' if seen_at else '')
+        # 사진 아래 글씨는 OpenCV 기본 글꼴이라 한글이 ??? 로 나옴 -> 영어로
+        footer = (f'{track.name} {change.kind}' + (f' ({self.tag})' if self.tag else '')
+                  + f'  {created:%Y-%m-%d %H:%M:%S}' + (f'  last seen {seen_at:%H:%M:%S}' if seen_at else ''))
         box = drawing.scale_box(track.box, self.scale)
         picture = drawing.event_picture(image, box, track.name, color, footer)
         jpeg = cv2.imencode('.jpg', picture, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
