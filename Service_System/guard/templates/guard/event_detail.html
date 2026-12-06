@@ -1,0 +1,29 @@
+{% extends 'guard/base.html' %}
+{% block title %}{{ event.title }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'event_list' %}">&larr; 감지 기록</a></p>
+<article class="detail">
+    <img class="photo" src="{% url 'event_web_image' event.pk %}" alt="{{ event.title }}">
+    <div class="info">
+        <h2>{{ event.title }}</h2>
+        <table class="kv">
+            <tr><th>물건</th><td>{{ event.name_ko }} ({{ event.label }})</td></tr>
+            <tr><th>종류</th><td><span class="badge {{ event.kind }}">{{ event.get_kind_display }}</span></td></tr>
+            <tr><th>감지 시각</th><td>{{ event.created|date:"Y-m-d H:i:s" }}</td></tr>
+            {% if event.seen_at %}<tr><th>마지막으로 본 시각</th><td>{{ event.seen_at|date:"Y-m-d H:i:s" }}</td></tr>{% endif %}
+            <tr><th>책상 카메라</th><td>{{ event.device.name }}</td></tr>
+            {% if event.confidence %}<tr><th>검출 신뢰도</th><td>{{ event.confidence|floatformat:2 }}</td></tr>{% endif %}
+            <tr><th>경보</th><td>{% if event.is_alert %}외출 모드 경보{% if event.checked %} (확인함 {{ event.checked_at|date:"H:i:s" }}){% endif %}{% else %}아님 (기록만){% endif %}</td></tr>
+        </table>
+        {% if can_edit %}
+        <div class="actions">
+            {% if event.is_alert and not event.checked %}
+            <form method="post" action="{% url 'event_check' event.pk %}">{% csrf_token %}<button type="submit" class="primary">확인했어요</button></form>
+            {% endif %}
+            <form method="post" action="{% url 'event_delete' event.pk %}">{% csrf_token %}<button type="submit" class="danger">삭제</button></form>
+        </div>
+        {% endif %}
+        <p class="muted">같은 물건 기록 : <a href="{% url 'event_list' %}?label={{ event.label|urlencode }}">{{ event.label_ko }} 전체</a></p>
+    </div>
+</article>
+{% endblock %}

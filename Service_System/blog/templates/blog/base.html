@@ -17,10 +17,11 @@
             <span class="glyphicon glyphicon-plus"></span>
         </a>
         {% else %}
-        <a href="{% url 'admin:login' %}?next={{ request.path }}" class="top-menu login-menu">로그인</a>
+        <a href="{% url 'login' %}?next={{ request.path }}" class="top-menu login-menu">로그인</a>
         {% endif %}
         <a href="{% url 'post_archive' %}" class="top-menu login-menu">감지 기록</a>
-        <h1><a href="/">Intruder Detection</a></h1>
+        <a href="{% url 'home' %}" class="top-menu login-menu">DeskGuard</a>
+        <h1><a href="{% url 'post_list' %}">Intruder Detection</a></h1>
     </div>
     <div class="content container">
         <div class="row">

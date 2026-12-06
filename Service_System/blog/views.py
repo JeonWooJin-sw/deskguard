@@ -16,6 +16,7 @@ from .permissions import IsAuthorOrReadOnly
 from .serializers import PostSerializer
 
 
+@login_required
 def post_list(request):
     # 최신 글이 위로 오도록 변경 (원래는 오래된 글이 위)
     posts = Post.objects.filter(
@@ -24,6 +25,7 @@ def post_list(request):
     return render(request, 'blog/post_list.html', {'posts': posts})
 
 
+@login_required
 def post_detail(request, pk):
     post = get_object_or_404(Post, pk=pk)
     return render(request, 'blog/post_detail.html', {'post': post})
@@ -81,10 +83,12 @@ def archive_days():
     return days
 
 
+@login_required
 def post_archive(request):
     return render(request, 'blog/post_archive.html', {'days': archive_days()})
 
 
+@login_required
 def post_archive_day(request, year, month, day):
     try:
         target = date(year, month, day)
@@ -104,6 +108,7 @@ def post_archive_day(request, year, month, day):
     })
 
 
+@login_required
 def js_test(request):
     return render(request, 'blog/js_test.html', {})
 
@@ -112,7 +117,8 @@ class IntruderImage(viewsets.ModelViewSet):
     # 강의자료 ch08 p12와 같은 이름 (공통평가 01에서는 ch05에 맞춰 BlogImages였음)
     queryset = Post.objects.order_by(F('published_date').desc(nulls_last=True), '-id')
     serializer_class = PostSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
+    # F3 : 02까지는 IsAuthenticatedOrReadOnly(조회는 누구나) -> 조회도 로그인 필요
+    permission_classes = [permissions.IsAuthenticated, IsAuthorOrReadOnly]
 
     def get_queryset(self):
         # 편의 기능 2: 앱에서 날짜·물체를 골라 받을 수 있게 ?date=YYYY-MM-DD, ?title=물체이름 추가

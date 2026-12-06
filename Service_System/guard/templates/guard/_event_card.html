@@ -1,0 +1,9 @@
+<a class="card{% if e.is_alert and not e.checked %} alerting{% endif %}" href="{% url 'event_detail' e.pk %}">
+    <img src="{% url 'event_web_thumbnail' e.pk %}" alt="{{ e.title }}" loading="lazy">
+    <span class="title">{{ e.title }}</span>
+    <span class="meta">
+        <span class="badge {{ e.kind }}">{{ e.get_kind_display }}</span>
+        {% if e.is_alert %}<span class="badge alert">경보{% if e.checked %} 확인됨{% endif %}</span>{% endif %}
+        {{ e.created|date:"m-d H:i:s" }}
+    </span>
+</a>

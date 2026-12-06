@@ -1,0 +1,42 @@
+{% extends 'guard/base.html' %}
+{% block title %}감지 기록{% endblock %}
+{% block content %}
+<h2 class="section-title">감지 기록 <span class="muted">{{ page.paginator.count }}건</span></h2>
+<form method="get" class="filters">
+    <label>날짜 <input type="date" name="date" value="{{ params.date|default:'' }}"></label>
+    <label>물건
+        <select name="label">
+            <option value="">전체</option>
+            {% for value, ko in labels %}
+            <option value="{{ value }}" {% if params.label == value %}selected{% endif %}>{{ ko }} ({{ value }})</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>종류
+        <select name="kind">
+            <option value="">전체</option>
+            <option value="appear" {% if params.kind == 'appear' %}selected{% endif %}>나타남</option>
+            <option value="disappear" {% if params.kind == 'disappear' %}selected{% endif %}>사라짐</option>
+        </select>
+    </label>
+    <label class="check"><input type="checkbox" name="alert" value="1" {% if params.alert == '1' %}checked{% endif %}> 경보만</label>
+    <button type="submit">보기</button>
+    <a href="{% url 'event_list' %}" class="muted">초기화</a>
+</form>
+
+<div class="grid">
+    {% for e in page %}
+    {% include 'guard/_event_card.html' %}
+    {% empty %}
+    <p class="empty">조건에 맞는 감지 기록이 없습니다.</p>
+    {% endfor %}
+</div>
+
+{% if page.paginator.num_pages > 1 %}
+<nav class="pages">
+    {% if page.has_previous %}<a href="?{{ query }}{% if query %}&{% endif %}page={{ page.previous_page_number }}">이전</a>{% endif %}
+    <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ query }}{% if query %}&{% endif %}page={{ page.next_page_number }}">다음</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

@@ -75,6 +75,7 @@ class PostWebTests(TestCase):
         make_post(self.user, title='예약 글', days_ago=-1)       # 미래 날짜
         make_post(self.user, title='비공개 글', published=False)
 
+        self.client.login(username='writer', password='pw-1234')
         response = self.client.get(reverse('post_list'))
 
         self.assertEqual(response.status_code, 200)
@@ -83,27 +84,30 @@ class PostWebTests(TestCase):
         self.assertNotContains(response, '비공개 글')
 
     def test_list_empty_message(self):
+        self.client.login(username='writer', password='pw-1234')
         response = self.client.get(reverse('post_list'))
         self.assertContains(response, '아직 게시된 글이 없습니다.')
 
-    def test_list_shows_login_link_for_anonymous(self):
+    def test_list_requires_login(self):
+        # F3 : 02까지는 로그인 없이 사진 목록이 보였음 -> 로그인 화면으로 보냄
         response = self.client.get(reverse('post_list'))
-        self.assertContains(response, '로그인')
-        self.assertNotContains(response, reverse('post_new'))
+        self.assertRedirects(response, '/accounts/login/?next=/blog/', fetch_redirect_response=False)
 
     def test_detail_shows_image_and_text(self):
         post = make_post(self.user, title='상세 보기', image=make_image())
+        self.client.login(username='writer', password='pw-1234')
         response = self.client.get(reverse('post_detail', args=[post.pk]))
         self.assertContains(response, '상세 보기')
         self.assertContains(response, post.image.url)
 
     def test_detail_404(self):
+        self.client.login(username='writer', password='pw-1234')
         response = self.client.get(reverse('post_detail', args=[999]))
         self.assertEqual(response.status_code, 404)
 
     def test_new_requires_login(self):
         response = self.client.get(reverse('post_new'))
-        self.assertRedirects(response, '/admin/login/?next=/post/new/', fetch_redirect_response=False)
+        self.assertRedirects(response, '/accounts/login/?next=/blog/post/new/', fetch_redirect_response=False)
 
     def test_new_form_supports_file_upload(self):
         self.client.login(username='writer', password='pw-1234')
@@ -158,6 +162,7 @@ class PostWebTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_js_test_page(self):
+        self.client.login(username='writer', password='pw-1234')
         response = self.client.get(reverse('js_test'))
         self.assertContains(response, 'Number guessing game')
 
@@ -175,8 +180,15 @@ class PostApiTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f'{keyword} {key or self.token.key}')
 
     # ---------- 조회 ----------
-    def test_list_is_public_and_has_id(self):
+    def test_list_requires_token(self):
+        # F3 : 02까지는 조회(GET)를 누구나 할 수 있었음 -> 401
+        make_post(self.user, image=make_image())
+        response = self.client.get(API_URL)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_list_has_id(self):
         post = make_post(self.user, image=make_image())
+        self.auth()
         response = self.client.get(API_URL)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -191,12 +203,14 @@ class PostApiTests(APITestCase):
         draft = make_post(self.user, title='draft', published=False)
         new = make_post(self.user, title='new', days_ago=0)
 
+        self.auth()
         response = self.client.get(API_URL)
 
         self.assertEqual([p['id'] for p in response.data], [new.id, old.id, draft.id])
 
     def test_retrieve_single_post(self):
         post = make_post(self.user, title='하나만')
+        self.auth()
         response = self.client.get(f'{API_URL}{post.id}/')
         self.assertEqual(response.data['title'], '하나만')
 
@@ -235,6 +249,7 @@ class PostApiTests(APITestCase):
         self.assertEqual(response.data['author'], self.user.id)
         self.assertIsNotNone(response.data['published_date'])
         # published_date가 채워져야 웹 메인 목록에도 보임
+        self.client.login(username='writer', password='pw-1234')
         self.assertContains(self.client.get(reverse('post_list')), '앱 업로드')
 
     def test_create_without_image_uses_default(self):
@@ -315,10 +330,14 @@ class PostApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     # ---------- Browsable API ----------
-    def test_browsable_api_title_and_login_link(self):
+    def test_browsable_api_login_link_for_anonymous(self):
+        response = self.client.get(API_URL, HTTP_ACCEPT='text/html')
+        self.assertContains(response, '/api-auth/login/', status_code=status.HTTP_401_UNAUTHORIZED)
+
+    def test_browsable_api_title(self):
+        self.client.login(username='writer', password='pw-1234')
         response = self.client.get(API_URL, HTTP_ACCEPT='text/html')
         self.assertContains(response, 'Intruder Image List')
-        self.assertContains(response, '/api-auth/login/')
 
     def test_browsable_api_shows_post_form_after_login(self):
         self.client.login(username='writer', password='pw-1234')
@@ -330,6 +349,9 @@ class PostApiTests(APITestCase):
     # ---------- 이미지 파일 ----------
     def test_uploaded_image_is_served(self):
         post = make_post(self.user, image=make_image('served.png'))
+        # F3 : 로그인 안 하면 사진도 안 열림
+        self.assertEqual(self.client.get(post.image.url).status_code, 302)
+        self.client.login(username='writer', password='pw-1234')
         response = self.client.get(post.image.url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response['Content-Type'], 'image/png')
@@ -348,6 +370,7 @@ class ArchiveTests(APITestCase):
         make_post(self.cam, title='hidden', published=False)   # 게시 안 된 글은 빠져야 함
         self.day0 = timezone.localdate(self.today[0].published_date)
         self.day1 = timezone.localdate(self.yesterday.published_date)
+        self.client.login(username='cam01', password='pw-1234')
 
     def day_url(self, day):
         return reverse('post_archive_day', args=[day.year, day.month, day.day])
@@ -386,11 +409,11 @@ class ArchiveTests(APITestCase):
         self.assertContains(response, '해당하는 사진이 없습니다.')
 
     def test_archive_day_invalid_date_404(self):
-        response = self.client.get('/archive/2026/2/30/')
+        response = self.client.get('/blog/archive/2026/2/30/')
         self.assertEqual(response.status_code, 404)
 
     def test_header_has_archive_link(self):
-        response = self.client.get('/')
+        response = self.client.get(reverse('post_list'))
         self.assertContains(response, reverse('post_archive'))
 
     # ---------- API ----------

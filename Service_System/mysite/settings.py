@@ -28,7 +28,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or get_random_secret_key()
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# PythonAnywhere 에서는 DJANGO_DEBUG=0 으로 끔
+DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
 
 # 10.0.2.2 : 안드로이드 에뮬레이터에서 내 컴퓨터(localhost)로 접속할 때 쓰는 주소
 ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2', '.pythonanywhere.com']
@@ -46,6 +47,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'guard',
     'blog',
     'rest_framework',
     'rest_framework.authtoken',
@@ -132,8 +134,16 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media/"
 
-# 웹에서 글쓰기(+) 할 때 로그인 안 되어 있으면 admin 로그인 화면으로 보냄
-LOGIN_URL = '/admin/login/'
+# F3 사진 보호 : 감지 사진은 MEDIA_ROOT 밖에 저장하고 권한을 확인하는 view 로만 내려줌
+PRIVATE_MEDIA_ROOT = BASE_DIR / 'private_media'
+
+# 엣지 heartbeat 가 이 시간(초) 안에 왔으면 '연결됨'
+DESKGUARD_ONLINE_SECONDS = 20
+
+# 로그인 안 된 상태로 페이지를 열면 로그인 화면으로 보냄
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'home'
+LOGOUT_REDIRECT_URL = 'login'
 
 # 업로드 이미지 최대 크기 (10MB)
 MAX_UPLOAD_IMAGE_SIZE = 10 * 1024 * 1024
@@ -146,8 +156,8 @@ REST_FRAMEWORK = {
         'rest_framework.authentication.TokenAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
-    # 조회(GET)는 누구나, 글쓰기/수정/삭제는 토큰 인증 필요
+    # F3 : 02까지는 조회(GET)가 누구나 가능했음 -> 이제 모든 API 에 로그인(토큰) 필요
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
+        'rest_framework.permissions.IsAuthenticated',
     ],
 }

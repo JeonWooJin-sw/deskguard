@@ -1,0 +1,35 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}DeskGuard{% endblock %} · DeskGuard</title>
+    <link rel="stylesheet" href="{% static 'guard/deskguard.css' %}">
+</head>
+<body>
+<header class="topbar">
+    <div class="wrap topbar-inner">
+        <a class="brand" href="{% url 'home' %}">DeskGuard <small>책상 위 물건 지킴이</small></a>
+        {% if user.is_authenticated %}
+        <nav class="menu">
+            <a href="{% url 'home' %}" class="{% if request.resolver_match.url_name == 'home' %}on{% endif %}">현황</a>
+            <a href="{% url 'event_list' %}" class="{% if request.resolver_match.url_name == 'event_list' %}on{% endif %}">감지 기록</a>
+            <a href="/api_root/">API</a>
+            {% if user.is_staff %}<a href="{% url 'admin:index' %}">관리</a>{% endif %}
+        </nav>
+        <div class="account">
+            <span class="user">{{ user.username }}</span>
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="link">로그아웃</button></form>
+        </div>
+        {% endif %}
+    </div>
+</header>
+<main class="wrap">
+    {% for message in messages %}
+    <p class="flash {{ message.tags }}">{{ message }}</p>
+    {% endfor %}
+    {% block content %}{% endblock %}
+</main>
+<footer class="wrap foot">DeskGuard · 2026-2 모바일/웹서비스 프로젝트 · 서버 시각 {% now "Y-m-d H:i:s" %}</footer>
+</body>
+</html>

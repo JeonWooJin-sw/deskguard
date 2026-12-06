@@ -2,8 +2,8 @@
 [run]
 branch = True
 source =
+    guard
     blog
-    api_checker
     mysite
 omit =
     */migrations/*
@@ -16,4 +16,4 @@ skip_empty = True
 
 [html]
 directory = htmlcov
-title = PhotoBlog API Code Coverage
+title = DeskGuard Service Code Coverage

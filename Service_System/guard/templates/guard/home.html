@@ -1,0 +1,62 @@
+{% extends 'guard/base.html' %}
+{% block title %}현황{% endblock %}
+{% block content %}
+{% for s in statuses %}
+<section class="device">
+    <div class="device-head">
+        <div>
+            <h2>{{ s.device.name }}</h2>
+            <p class="muted">
+                <span class="dot {% if s.online %}on{% endif %}"></span>
+                {% if s.online %}엣지 연결됨{% else %}엣지 꺼짐{% endif %}
+                {% if s.device.last_seen %} · 마지막 접속 {{ s.device.last_seen|date:"m-d H:i:s" }}{% endif %}
+                {% if s.device.owner != user %} · {{ s.device.owner.username }} 님이 공유 (보기 전용){% endif %}
+            </p>
+        </div>
+        {% if s.device.owner == user %}
+        <form method="post" action="{% url 'device_mode' s.device.pk %}" class="mode">
+            {% csrf_token %}
+            <button name="mode" value="home" class="{% if s.device.mode == 'home' %}on{% endif %}">재실</button>
+            <button name="mode" value="away" class="{% if s.device.mode == 'away' %}on away{% endif %}">외출</button>
+        </form>
+        {% else %}
+        <span class="badge {% if s.device.mode == 'away' %}alert{% endif %}">{{ s.device.get_mode_display }} 모드</span>
+        {% endif %}
+    </div>
+
+    {% if s.latest_alert %}
+    <a class="alert-banner" href="{% url 'event_detail' s.latest_alert.pk %}">
+        <b>새 경보 {{ s.alert_count }}건</b>
+        {{ s.latest_alert.name_ko }} {{ s.latest_alert.get_kind_display }} · {{ s.latest_alert.created|date:"H:i:s" }}
+    </a>
+    {% endif %}
+
+    <p class="counts">책상 위 물건 <b>{{ s.present_count }}</b>개 · 사라짐 <b>{{ s.gone_count }}</b>개
+        <span class="muted">(지금 켜져 있는 엣지 기준)</span></p>
+    <div class="objects">
+        {% for e in s.objects %}
+        <a class="object {{ e.kind }}" href="{% url 'event_detail' e.pk %}">
+            <img src="{% url 'event_web_thumbnail' e.pk %}" alt="{{ e.name_ko }}">
+            <span class="name">{{ e.name_ko }} <small>{{ e.label }}</small></span>
+            <span class="state">{% if e.kind == 'appear' %}있음{% else %}사라짐{% endif %} · {{ e.created|date:"H:i:s" }}</span>
+        </a>
+        {% empty %}
+        <p class="empty">아직 감지한 물건이 없습니다. 엣지(detect.py)를 실행하면 여기에 나타납니다.</p>
+        {% endfor %}
+    </div>
+</section>
+{% empty %}
+<section class="device">
+    <p class="empty">등록된 책상 카메라가 없습니다. 엣지를 처음 실행하면 자동으로 등록됩니다.</p>
+</section>
+{% endfor %}
+
+<h2 class="section-title">최근 감지 <a href="{% url 'event_list' %}" class="more">전체 보기</a></h2>
+<div class="grid">
+    {% for e in recent %}
+    {% include 'guard/_event_card.html' %}
+    {% empty %}
+    <p class="empty">감지 기록이 없습니다.</p>
+    {% endfor %}
+</div>
+{% endblock %}
