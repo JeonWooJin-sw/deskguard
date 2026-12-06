@@ -1,0 +1,138 @@
+h1 a {
+    color: #FCA205;
+    font-family: 'Lobster';
+}
+
+body {
+    padding-left: 15px;
+}
+
+.page-header {
+    background-color: #ff9400;
+    margin-top: 0;
+    margin-left: -15px;
+    padding: 20px 20px 20px 40px;
+}
+
+.page-header h1,
+.page-header h1 a,
+.page-header h1 a:visited,
+.page-header h1 a:active {
+    color: #ffffff;
+    font-size: 36pt;
+    text-decoration: none;
+}
+
+.content {
+    margin-left: 40px;
+}
+
+h1, h2, h3, h4 {
+    font-family: 'Lobster', cursive;
+}
+
+.date {
+    color: #828282;
+}
+
+.save {
+    float: right;
+}
+
+.post-form textarea, .post-form input {
+    width: 100%;
+}
+
+.top-menu, .top-menu:hover, .top-menu:visited {
+    color: #ffffff;
+    float: right;
+    font-size: 26pt;
+    margin-right: 20px;
+}
+
+.post {
+    margin-bottom: 70px;
+}
+
+.post h1 a, .post h1 a:visited {
+    color: #000000;
+}
+
+/* 큰 사진을 올리면 화면 밖으로 넘쳐서 크기 제한 */
+.intruder-image-list {
+    /* YOLO가 보내는 사진(가로 320)이 화면 폭으로 늘어나 흐려져서 원래 크기로 표시 (강의자료 p12처럼) */
+    display: block;
+    width: auto;
+    max-width: 100%;
+    max-height: 420px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+}
+
+.post-image {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 10px 0 20px;
+    border-radius: 6px;
+}
+
+.summary {
+    color: #555555;
+}
+
+.login-menu {
+    font-size: 14pt !important;
+    margin-top: 12px;
+}
+
+.empty {
+    color: #828282;
+    margin-top: 30px;
+}
+/* 편의 기능 2: 감지 기록 아카이브 */
+.archive-title {
+    margin-top: 10px;
+}
+
+.archive-total {
+    color: #828282;
+    font-size: 60%;
+    margin-left: 8px;
+}
+
+.archive-day {
+    margin-bottom: 30px;
+}
+
+.archive-chip, .archive-chip:visited {
+    display: inline-block;
+    padding: 3px 12px;
+    margin: 0 6px 8px 0;
+    border: 1px solid #ff9400;
+    border-radius: 14px;
+    color: #c06f00;
+}
+
+.archive-chip.active {
+    background-color: #ff9400;
+    color: #ffffff;
+}
+
+.archive-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.archive-item, .archive-item:visited {
+    width: 240px;
+    color: #555555;
+}
+
+.archive-item img {
+    display: block;
+    width: 100%;
+    border-radius: 6px;
+    margin-bottom: 4px;
+}

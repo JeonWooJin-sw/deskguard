@@ -20,7 +20,7 @@ Edge_System/inputs/
 
 # Django 로컬 DB, 업로드 사진, collectstatic, 커버리지
 Service_System/db.sqlite3
-Service_System/media/
+Service_System/media/images/20*/
 Service_System/private_media/
 Service_System/staticfiles/
 Service_System/htmlcov/
