@@ -76,8 +76,24 @@ class DeviceApiTests(ApiBase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.device.refresh_from_db()
         self.assertEqual(self.device.mode, 'away')
+        self.assertIsNotNone(self.device.mode_changed)                     # 외출 시작 시각
+        self.assertIsNotNone(response.data['mode_changed'])
         self.assertEqual(self.device.watch_labels, ['cup', 'cell phone'])   # 중복 제거
         self.assertFalse(self.device.blur_person)
+
+    def test_mode_changed_only_when_mode_really_changes(self):
+        self.login(self.owner)
+        url = f'{DEVICES}{self.device.pk}/'
+        self.client.patch(url, {'watch_labels': ['cup']}, format='json')
+        self.client.patch(url, {'mode': 'home'}, format='json')            # 이미 재실 모드
+        self.device.refresh_from_db()
+        self.assertIsNone(self.device.mode_changed)
+        self.client.patch(url, {'mode': 'away'}, format='json')
+        self.device.refresh_from_db()
+        first = self.device.mode_changed
+        self.client.patch(url, {'mode': 'away', 'blur_person': False}, format='json')
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.mode_changed, first)
 
     def test_name_and_session_are_read_only(self):
         self.login(self.owner)
@@ -162,6 +178,7 @@ class EventCreateTests(ApiBase):
         event = Event.objects.get(pk=response.data['id'])
         self.assertEqual(event.title, 'cell phone #1 나타남 (0399)')
         self.assertFalse(event.is_alert)                # 재실 모드는 기록만
+        self.assertEqual((event.mode, response.data['mode_display']), ('home', '재실'))
         self.assertTrue(event.thumbnail)
         self.assertEqual(response.data['label_ko'], '휴대폰')
         self.assertTrue(response.data['image_url'].endswith(f'/api_root/events/{event.pk}/image/'))
@@ -176,6 +193,7 @@ class EventCreateTests(ApiBase):
         data = self.post_event(kind='disappear', seen_at='2026-12-06T14:31:58+09:00').data
         self.assertTrue(data['is_alert'])
         self.assertEqual(data['kind_display'], '사라짐')
+        self.assertEqual((data['mode'], data['mode_display']), ('away', '외출'))   # 그때의 모드를 같이 저장
         self.assertFalse(self.post_event(kind='appear', label='cup').data['is_alert'])
         self.assertTrue(self.post_event(kind='appear', label='person').data['is_alert'])
 

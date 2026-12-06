@@ -32,6 +32,7 @@ class Device(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='devices')
     name = models.CharField(max_length=50)
     mode = models.CharField(max_length=10, choices=MODE_CHOICES, default=MODE_HOME)
+    mode_changed = models.DateTimeField(null=True, blank=True)   # 모드를 마지막으로 바꾼 시각 (앱: 14:05부터 감시 중)
     watch_labels = models.JSONField(default=default_watch_labels)
     blur_person = models.BooleanField(default=True)
     # F3: 사진을 같이 볼 수 있는 계정 (조회만 가능, 채점용 조회 계정도 여기에 넣음)
@@ -63,6 +64,13 @@ class Device(models.Model):
         now = now or timezone.now()
         return (now - self.last_seen).total_seconds() <= settings.DESKGUARD_ONLINE_SECONDS
 
+    def set_mode(self, mode):
+        """감시 모드 바꾸기 (실제로 바뀐 경우에만 바꾼 시각을 남김)"""
+        if mode != self.mode:
+            self.mode = mode
+            self.mode_changed = timezone.now()
+            self.save(update_fields=['mode', 'mode_changed'])
+
     def touch(self, session=None):
         """heartbeat 나 이벤트를 받을 때 마지막 접속 시각 갱신"""
         fields = ['last_seen']
@@ -90,6 +98,7 @@ class Event(models.Model):
     seen_at = models.DateTimeField(null=True, blank=True)   # 사라짐: 마지막으로 보인 시각
     session = models.CharField(max_length=40, blank=True)
     confidence = models.FloatField(null=True, blank=True)
+    mode = models.CharField(max_length=10, choices=Device.MODE_CHOICES, default=Device.MODE_HOME)  # 그때의 감시 모드
     is_alert = models.BooleanField(default=False)           # F1: 외출 모드에서 생긴 경보
     checked = models.BooleanField(default=False)
     checked_at = models.DateTimeField(null=True, blank=True)

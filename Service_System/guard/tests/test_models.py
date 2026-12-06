@@ -35,6 +35,14 @@ class DeviceModelTests(DataMixin, TempMediaMixin, TestCase):
         self.assertEqual(list(Device.visible_to(self.viewer)), [self.device])
         self.assertEqual(list(Device.visible_to(self.stranger)), [])
 
+    def test_set_mode_records_time_only_on_change(self):
+        self.device.set_mode(Device.MODE_HOME)
+        self.assertIsNone(self.device.mode_changed)
+        self.device.set_mode(Device.MODE_AWAY)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.mode, Device.MODE_AWAY)
+        self.assertIsNotNone(self.device.mode_changed)
+
     def test_only_owner_can_edit(self):
         self.assertTrue(self.device.can_edit(self.owner))
         self.assertFalse(self.device.can_edit(self.viewer))

@@ -89,7 +89,6 @@ def device_mode(request, pk):
     device = get_object_or_404(Device, pk=pk, owner=request.user)
     mode = request.POST.get('mode')
     if mode in (Device.MODE_HOME, Device.MODE_AWAY):
-        device.mode = mode
-        device.save(update_fields=['mode'])
+        device.set_mode(mode)
         messages.success(request, f'{device.name} : {device.get_mode_display()} 모드로 바꿨습니다.')
     return redirect('home')

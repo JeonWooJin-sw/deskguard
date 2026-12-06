@@ -77,6 +77,8 @@ class DeviceModeTests(WebBase):
         self.assertRedirects(response, reverse('home'), fetch_redirect_response=False)
         self.device.refresh_from_db()
         self.assertEqual(self.device.mode, Device.MODE_AWAY)
+        self.assertIsNotNone(self.device.mode_changed)
+        self.assertContains(self.client.get(reverse('home')), '부터 외출 감시 중')
 
     def test_invalid_mode_ignored(self):
         self.login(self.owner)
@@ -126,6 +128,7 @@ class EventDetailTests(WebBase):
         self.login(self.owner)
         response = self.client.get(reverse('event_detail', args=[event.pk]))
         self.assertContains(response, '마지막으로 본 시각')
+        self.assertContains(response, '감시 모드')
         self.assertContains(response, '확인했어요')
         self.assertContains(response, '0.91')
 

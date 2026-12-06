@@ -11,6 +11,7 @@
             <tr><th>종류</th><td><span class="badge {{ event.kind }}">{{ event.get_kind_display }}</span></td></tr>
             <tr><th>감지 시각</th><td>{{ event.created|date:"Y-m-d H:i:s" }}</td></tr>
             {% if event.seen_at %}<tr><th>마지막으로 본 시각</th><td>{{ event.seen_at|date:"Y-m-d H:i:s" }}</td></tr>{% endif %}
+            <tr><th>감시 모드</th><td>{{ event.get_mode_display }}</td></tr>
             <tr><th>책상 카메라</th><td>{{ event.device.name }}</td></tr>
             {% if event.confidence %}<tr><th>검출 신뢰도</th><td>{{ event.confidence|floatformat:2 }}</td></tr>{% endif %}
             <tr><th>경보</th><td>{% if event.is_alert %}외출 모드 경보{% if event.checked %} (확인함 {{ event.checked_at|date:"H:i:s" }}){% endif %}{% else %}아님 (기록만){% endif %}</td></tr>

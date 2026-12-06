@@ -10,6 +10,7 @@
                 <span class="dot {% if s.online %}on{% endif %}"></span>
                 {% if s.online %}엣지 연결됨{% else %}엣지 꺼짐{% endif %}
                 {% if s.device.last_seen %} · 마지막 접속 {{ s.device.last_seen|date:"m-d H:i:s" }}{% endif %}
+                {% if s.device.mode == 'away' and s.device.mode_changed %} · {{ s.device.mode_changed|date:"H:i" }}부터 외출 감시 중{% endif %}
                 {% if s.device.owner != user %} · {{ s.device.owner.username }} 님이 공유 (보기 전용){% endif %}
             </p>
         </div>

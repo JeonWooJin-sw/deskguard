@@ -17,9 +17,9 @@ class DeviceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Device
-        fields = ('id', 'name', 'owner', 'is_owner', 'mode', 'watch_labels', 'blur_person',
+        fields = ('id', 'name', 'owner', 'is_owner', 'mode', 'mode_changed', 'watch_labels', 'blur_person',
                   'online', 'last_seen', 'session')
-        read_only_fields = ('id', 'name', 'last_seen', 'session')
+        read_only_fields = ('id', 'name', 'mode_changed', 'last_seen', 'session')
 
     def get_is_owner(self, device):
         request = self.context.get('request')
@@ -36,6 +36,13 @@ class DeviceSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('COCO 80종에 없는 이름: ' + ', '.join(unknown))
         return list(dict.fromkeys(value))   # 중복 제거 (순서 유지)
 
+    def update(self, device, validated_data):
+        mode = validated_data.pop('mode', None)
+        device = super().update(device, validated_data)
+        if mode is not None:
+            device.set_mode(mode)
+        return device
+
 
 class HeartbeatSerializer(serializers.Serializer):
     """엣지 -> 서버 : 살아 있음 알림 (응답으로 기기 설정을 돌려줌)"""
@@ -47,6 +54,7 @@ class HeartbeatSerializer(serializers.Serializer):
 class EventSerializer(serializers.ModelSerializer):
     device_name = serializers.CharField(source='device.name', read_only=True)
     kind_display = serializers.CharField(source='get_kind_display', read_only=True)
+    mode_display = serializers.CharField(source='get_mode_display', read_only=True)
     label_ko = serializers.CharField(read_only=True)
     image_url = serializers.SerializerMethodField()
     thumbnail_url = serializers.SerializerMethodField()
@@ -54,7 +62,7 @@ class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Event
         fields = ('id', 'device', 'device_name', 'kind', 'kind_display', 'label', 'label_ko', 'track_id',
-                  'title', 'created', 'seen_at', 'session', 'confidence', 'is_alert', 'checked',
+                  'title', 'created', 'seen_at', 'session', 'confidence', 'mode', 'mode_display', 'is_alert', 'checked',
                   'checked_at', 'image_url', 'thumbnail_url')
         read_only_fields = fields
 
@@ -105,6 +113,7 @@ class EventCreateSerializer(serializers.ModelSerializer):
         device = validated_data['device']
         kind = validated_data['kind']
         # F1: 외출 모드에서 물건이 사라지거나 사람이 나타나면 경보
+        validated_data['mode'] = device.mode
         validated_data['is_alert'] = device.mode == Device.MODE_AWAY and (
             kind == Event.KIND_DISAPPEAR or validated_data['label'] == 'person')
         event = super().create(validated_data)
