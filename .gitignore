@@ -1,0 +1,31 @@
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
+*.pyc
+
+# 비밀번호·토큰·키는 저장소에 올리지 않음 (환경변수 사용)
+.env
+*.env
+secrets/
+
+# 가상환경
+venv/
+.venv/
+
+# YOLOv5 가중치, 실행 결과, 입력 영상
+*.pt
+Edge_System/yolov5/runs/
+Edge_System/inputs/
+
+# Django 로컬 DB, 업로드 사진, collectstatic, 커버리지
+Service_System/db.sqlite3
+Service_System/media/
+Service_System/private_media/
+Service_System/staticfiles/
+Service_System/htmlcov/
+.coverage
+
+# Office 임시 파일
+~$*.pptx
+~$*.docx
