@@ -107,6 +107,9 @@ public class AlertService extends Service {
                 EventItem event = alerts.get(i);
                 Notifications.showAlert(this, event, ImageLoader.loadSync(event.imageUrl, 960, api));
                 prefs.setLastAlertId(Math.max(prefs.lastAlertId(), event.id));
+                // 알림 지연 측정용 : 마지막으로 보인 시각(사라짐) / 엣지가 판단한 시각 -> 이 로그 시각
+                Log.i(TAG, "알림 #" + event.id + " " + event.title + " 마지막 " + TimeText.time(event.seenAt)
+                        + " 판단 " + TimeText.time(event.created));
             }
         } catch (DeskGuardApi.ApiException e) {
             Log.w(TAG, "경보 확인 실패 : " + e);
