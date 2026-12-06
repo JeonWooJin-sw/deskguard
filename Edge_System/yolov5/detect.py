@@ -65,7 +65,7 @@ from utils.general import (
     xyxy2xywh,
 )
 from utils.torch_utils import select_device, smart_inference_mode
-from changedetection import ChangeDetection  # added by woojin, 20261109
+from changedetection import create_change_detection  # added by woojin (DeskGuard)
 
 
 @smart_inference_mode()
@@ -199,7 +199,7 @@ def run(
                 writer.writeheader()
             writer.writerow(data)
 
-    cd = ChangeDetection(names)  # added by woojin, 20261109
+    cd = create_change_detection(names)  # added by woojin (DeskGuard, DESKGUARD_COMPARE=ch08 이면 강의 코드 방식)
 
     # Run inference
     model.warmup(imgsz=(1 if pt or model.triton else bs, 3, *imgsz))  # warmup
@@ -245,8 +245,8 @@ def run(
             s += "{:g}x{:g} ".format(*im.shape[2:])  # print string
             gn = torch.tensor(im0.shape)[[1, 0, 1, 0]]  # normalization gain whwh
             imc = im0.copy() if save_crop else im0  # for save_crop
+            raw = im0.copy()  # added by woojin : 상자를 그리기 전 원본 (이벤트 사진용)
             annotator = Annotator(im0, line_width=line_thickness, example=str(names))
-            detected = [0 for i in range(len(names))]  # added by woojin, 20261109
 
             if len(det):
                 # Rescale boxes from img_size to im0 size
@@ -259,7 +259,6 @@ def run(
 
                 # Write results
                 for *xyxy, conf, cls in reversed(det):
-                    detected[int(cls)] = 1  # added by woojin, 20261109
                     c = int(cls)  # integer class
                     label = names[c]
                     confidence = float(conf)
@@ -288,7 +287,10 @@ def run(
 
             # Stream results
             im0 = annotator.result()
-            cd.add(names, detected, save_dir, im0)  # added by woojin, 20261109
+            # added by woojin : 영상 파일은 영상 속 시각, 웹캠은 실제 시각(None)으로 나타남/사라짐 시간을 잼
+            now = vid_cap.get(cv2.CAP_PROP_POS_MSEC) / 1000 if vid_cap else None
+            cd.add(names, det.cpu().numpy(), save_dir, raw, now)  # added by woojin
+            im0 = cd.annotate(im0, now)  # added by woojin : 실행 창에 물건 번호 표시
             if view_img:
                 if platform.system() == "Linux" and p not in windows:
                     windows.append(p)
@@ -319,6 +321,7 @@ def run(
         # Print time (inference-only)
         LOGGER.info(f"{s}{'' if len(det) else '(no detections), '}{dt[1].dt * 1e3:.1f}ms")
 
+    cd.close()  # added by woojin : 남은 이벤트 전송
     # Print results
     t = tuple(x.t / seen * 1e3 for x in dt)  # speeds per image
     LOGGER.info(f"Speed: %.1fms pre-process, %.1fms inference, %.1fms NMS per image at shape {(1, 3, *imgsz)}" % t)
