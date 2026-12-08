@@ -8,12 +8,12 @@
 | 파일 | 하는 일 |
 |---|---|
 | `yolov5/changedetection.py` | `ChangeDetection` : 감시할 물건만 골라 추적기에 넣고, 나타남·사라짐이 생기면 사진을 만들어 서버로 보냄. 서버 설정(모드·감시 물건·사람 흐림)을 5초 안에 반영 (F2) |
-| `yolov5/deskguard/tracker.py` | `ObjectTracker` : IoU 로 이전 프레임 물건과 이어 붙여 같은 물건은 같은 번호 (cup #1, cup #2). 시간 기준으로 나타남(0.4초)·사라짐(2초) 판단 |
+| `yolov5/deskguard/tracker.py` | `ObjectTracker` : IoU 로 이전 프레임 물건과 이어 붙여 같은 물건은 같은 번호 (cup #1, cup #2). 시간 기준으로 나타남(0.4초)·사라짐(2초) 판단, 손(사람 상자)에 가려진 동안은 사라짐 시간을 세지 않음 |
 | `yolov5/deskguard/uplink.py` | `Uplink` : 통신 스레드. 이벤트 큐 전송, 실패하면 다시 보냄, 5초마다 heartbeat |
 | `yolov5/deskguard/client.py` | `DeskGuardClient` : 서버 REST API (토큰 로그인, heartbeat, 이벤트 multipart 게시, 401 이면 다시 로그인) |
 | `yolov5/deskguard/drawing.py` | 이벤트 사진 (물건 상자 + 아래 시각), 재실 모드 사람 흐리게 (F3), 실행 창에 물건 번호 표시 |
 | `yolov5/ch08_changedetection.py` | 비교용 강의 코드 방식 (`DESKGUARD_COMPARE=ch08`) |
-| `yolov5/deskguard/tests/` | 단위 테스트 69개 (웹캠·서버 없이 검출 결과를 직접 넣어 확인) |
+| `yolov5/deskguard/tests/` | 단위 테스트 72개 (웹캠·서버 없이 검출 결과를 직접 넣어 확인) |
 
 ## detect.py 에서 바꾼 곳 (`# added by woojin`, `# changed by woojin` 으로 표시)
 

@@ -80,7 +80,7 @@ Android Studio 에서 `Client_System` 열기 → Run. 로그인 화면에서 서
 
 ```bash
 cd Service_System && python manage.py test                       # 서버 140개
-cd Edge_System/yolov5 && python -m unittest discover -s deskguard/tests -t .   # 엣지 69개
+cd Edge_System/yolov5 && python -m unittest discover -s deskguard/tests -t .   # 엣지 72개
 cd Client_System && ./gradlew testDebugUnitTest                  # 앱 31개
 ```
 
