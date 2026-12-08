@@ -117,12 +117,13 @@ class SameObjectTests(unittest.TestCase):
                                  (DISAPPEAR, 'cell phone #1')])
 
     def test_one_detection_per_object(self):
-        # 한 물건 위에 상자가 두 개 겹쳐 나오면 IoU 가 큰 쪽만 이어 붙이고 나머지는 새 후보
+        # 한 물건 위에 상자가 두 개 겹쳐 나오면 IoU 가 큰 쪽만 이어 붙이고, 나머지는 같은 물건의 상자라 후보도 만들지 않음
         r = Runner()
         r.run(5, cup(CUP_A))
         r.run(1, cup((102, 101, 202, 221)), cup((110, 110, 210, 230)))
         names = sorted((t.name, t.present) for t in r.tracker.tracks)
-        self.assertEqual(names, [('cup #0', False), ('cup #1', True)])
+        self.assertEqual(names, [('cup #1', True)])
+        self.assertEqual(r.tracker.tracks[0].box, (102, 101, 202, 221))
 
     def test_label_flip_at_same_spot_is_same_object(self):
         # YOLO 가 같은 컵을 cup / mouse 로 번갈아 판단해도 컵 #1 하나로 봄 (예전에는 컵 '사라짐' 경보가 잘못 울림)
@@ -214,6 +215,39 @@ class DisappearTests(unittest.TestCase):
         self.assertEqual(tracker.update([], 5.0), [])
         self.assertEqual(tracker.update([], 6.0), [])
         self.assertEqual(tracker.update([], 7.0)[0].kind, DISAPPEAR)
+
+
+class RealDeskTests(unittest.TestCase):
+    """직접 찍은 책상 영상에서 본 경우들"""
+
+    def test_hand_covering_object_is_not_disappear(self):
+        # 손(사람 상자)이 컵을 3초 덮어도 사라짐이 아님, 손이 치워진 뒤 2초가 지나야 사라짐
+        r = Runner()
+        r.run(5, cup())
+        hand = Detection('person', (50, 50, 300, 300), 0.5)
+        r.run(20, hand)
+        self.assertEqual(r.log, [(APPEAR, 'cup #1'), (APPEAR, 'person #1')])
+        r.run(3, cup())
+        self.assertNotIn((DISAPPEAR, 'cup #1'), r.log)
+        r.run(20, hand)
+        r.run(20)
+        self.assertIn((DISAPPEAR, 'cup #1'), r.log)
+
+    def test_second_box_on_same_object_is_not_new_object(self):
+        # 손에 반쯤 가려진 책을 YOLO 가 상자 두 개로 내도 책 #2 가 생기지 않음
+        book = Detection('book', (100, 100, 300, 400), 0.8)
+        part = Detection('book', (150, 200, 280, 390), 0.6)
+        r = Runner()
+        r.run(5, book)
+        r.run(10, book, part)
+        self.assertEqual(r.log, [(APPEAR, 'book #1')])
+
+    def test_label_with_higher_score_wins_at_same_spot(self):
+        # 같은 자리에서 remote(약함)와 mouse(강함)가 같이 잡히면 신뢰도 합이 큰 mouse 로 확정
+        r = Runner()
+        r.run(1, Detection('remote', CUP_A, 0.3))
+        r.run(6, Detection('remote', CUP_A, 0.3), Detection('mouse', CUP_A, 0.8))
+        self.assertEqual(r.log, [(APPEAR, 'mouse #1')])
 
 
 if __name__ == '__main__':

@@ -12,6 +12,7 @@
     후보 --한 번이라도 놓침--> 버림 (오검출)
     있음 --DISAPPEAR 시간 동안 연속으로 안 보임--> 사라짐 : 'disappear' 이벤트 (F1)
     있음 --잠깐 가려졌다 다시 보임(IoU >= 기준)--> 같은 번호 유지, 이벤트 없음
+    있음 --사람(손) 상자에 가려져 안 보임--> 가려진 동안은 사라짐 시간을 세지 않음 (손이 치워진 뒤 2초)
     있음 --같은 자리에서 종류만 바뀌어 검출(컵 <-> 마우스)--> 같은 물건으로 봄, 이벤트 없음
 
 신뢰도는 두 기준을 쓴다 (ByteTrack 방식)
@@ -42,10 +43,12 @@ class Track:
     conf: float
     first_time: float           # 처음 보인 시각
     last_time: float            # 마지막으로 보인 시각
+    covered_time: float = None  # 사람(손)에 가려져 있던 마지막 시각 (이 동안은 사라짐 시간을 세지 않음)
     number: int = 0             # 같은 종류 안의 번호 (있음으로 확정될 때 붙임, 후보는 0)
     hits: int = 1               # 연속으로 보인 프레임 수
     misses: int = 0             # 연속으로 안 보인 프레임 수
     present: bool = False
+    score: float = 0.0          # 이어 붙은 상자들의 신뢰도 합 (같은 자리 후보끼리 종류를 고를 때)
     last_image: object = field(default=None, repr=False)   # 마지막으로 보인 프레임 (사라짐 사진용)
 
     @property
@@ -102,6 +105,7 @@ class ObjectTracker:
 
         for track, det in zip(matched_tracks, matched_dets):
             track.box, track.conf = det.box, det.conf
+            track.score += det.conf
             track.hits += 1
             track.misses = 0
             track.last_time = now
@@ -111,21 +115,28 @@ class ObjectTracker:
                 if self._duplicate(track):
                     self.tracks.remove(track)               # 같은 물건이 다른 종류로도 잡힌 후보
                     continue
+                if self._outvoted(track):
+                    continue                                # 같은 자리 다른 종류 후보가 더 확실하면 그쪽이 확정되길 기다림
                 self._confirm(track, image)
                 changes.append(Change(APPEAR, track, now))
 
+        people = [d.box for d in detections if d.label == 'person']
         for track in [t for t in self.tracks if t not in matched_tracks]:
             track.hits = 0
             track.misses += 1
             if not track.present:
                 self.tracks.remove(track)                   # 후보가 끊기면 오검출로 보고 버림
-            elif (now - track.last_time >= self.disappear_seconds and track.misses >= self.min_disappear_frames):
+                continue
+            if track.label != 'person' and any(_center_inside(track.box, p) for p in people):
+                track.covered_time = now                    # 손에 가려진 동안은 사라진 게 아님
+            since = now - max(track.last_time, track.covered_time or track.last_time)
+            if since >= self.disappear_seconds and track.misses >= self.min_disappear_frames:
                 self.tracks.remove(track)
                 changes.append(Change(DISAPPEAR, track, now))
 
         for det in strong:
             if det not in matched_dets and not self._duplicate(det):
-                track = Track(det.label, det.box, det.conf, first_time=now, last_time=now)
+                track = Track(det.label, det.box, det.conf, first_time=now, last_time=now, score=det.conf)
                 self.tracks.append(track)
                 if self.appear_seconds <= 0 and self.min_appear_frames <= 1:
                     self._confirm(track, image)
@@ -133,11 +144,28 @@ class ObjectTracker:
         return changes
 
     def _duplicate(self, item):
-        """이미 '있음'인 다른 종류의 물건과 거의 같은 자리 (YOLO 가 한 물건을 두 종류로 같이 낸 경우)"""
+        """이미 '있음'인 물건과 같은 자리
+        - 다른 종류인데 IoU >= relabel_iou : YOLO 가 한 물건을 두 종류로 같이 낸 경우
+        - 같은 종류인데 한쪽 중심이 다른 쪽 상자 안 : 한 물건을 상자 두 개로 낸 경우 (손에 반쯤 가려진 책)
+        """
         if item.label == 'person':
             return False
-        return any(t.present and t is not item and t.label not in (item.label, 'person')
-                   and iou(t.box, item.box) >= self.relabel_iou for t in self.tracks)
+        for t in self.tracks:
+            if not t.present or t is item or t.label == 'person':
+                continue
+            if t.label != item.label and iou(t.box, item.box) >= self.relabel_iou:
+                return True
+            if t.label == item.label and (_center_inside(item.box, t.box) or _center_inside(t.box, item.box)):
+                return True
+        return False
+
+    def _outvoted(self, track):
+        """같은 자리에 다른 종류 후보가 있고 그쪽 신뢰도 합이 더 크면 True
+        (손으로 컵을 놓는 순간 remote 로 먼저 잡혀 컵이 remote #1 로 굳어지던 문제)"""
+        if track.label == 'person':
+            return False
+        return any(not t.present and t is not track and t.label not in (track.label, 'person')
+                   and iou(t.box, track.box) >= self.relabel_iou and t.score > track.score for t in self.tracks)
 
     def _confirm(self, track, image):
         self.counters[track.label] = self.counters.get(track.label, 0) + 1
